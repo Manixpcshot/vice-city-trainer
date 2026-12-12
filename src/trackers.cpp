@@ -115,6 +115,7 @@ void watch(const Vehicle& v, bool fixedVersion, const std::string& label, bool l
 }
 
 bool& enabled() { return g_on; }
+void cancelPending() { g_jobs.clear(); }
 
 void tick(double now) {
     for (size_t i = 0; i < g_jobs.size();) {

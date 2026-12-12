@@ -20,7 +20,7 @@ constexpr DWORD kMenuKey = VK_F8;
 enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
     SpawnCar, Repair, Fuel, RemoveTracker, Cash, Bag, BuckMe, StripLucia, DressLucia,
-    OpenMandy, OpenVicki, OpenRaul, WearLook, NakedMandy, SyncShop, RestoreLook, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel
+    OpenMandy, OpenVicki, OpenRaul, WearLook, NakedMandy, NakedVicki, SyncShop, RestoreLook, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame
 };
 
 enum class LookPage { None, Mandy, Vicki, Raul };
@@ -35,7 +35,9 @@ constexpr Row playerRows[] = {
 constexpr Row profileRows[] = {
     {Option::Jason, "Jason's Profile", "Left / right to choose, Enter to apply"},
     {Option::Lucia, "Lucia's Profile", "Left / right to choose, Enter to apply"},
-    {Option::Relationship, "Relationship", "Set Jason and Lucia's relationship"}
+    {Option::Relationship, "Relationship", "Set Jason and Lucia's relationship"},
+    {Option::WantedLevel, "Wanted Level", "Left / right to set 0 to 5 stars"},
+    {Option::WantedLock, "Lock Wanted", "Hold selected stars; lock 0 for no police"}
 };
 constexpr Row carRows[] = {
     {Option::VehicleGod, "Indestructible Car", "Protect your current vehicle and tyres"},
@@ -66,6 +68,7 @@ constexpr Row mandyRows[] = {
 
 constexpr Row vickiRows[] = {
     {Option::WearLook, "Wear Vicki's Look", "Keep Lucia as the story character"},
+    {Option::NakedVicki, "Naked Vicki", "Remove clothing and keep Vicki's look"},
     {Option::SyncShop, "Sync Shop Outfit", "Apply what Lucia equipped at the shop"},
     {Option::RestoreLook, "Restore Lucia", "Take Vicki's look off"}
 };
@@ -83,6 +86,10 @@ constexpr Row fitnessRows[] = {
     {Option::FocusLevel, "Focus Level", "Focus capacity and recovery, level 1 to 4"}
 };
 
+constexpr Row fixRows[] = {
+    {Option::FixGame, "Restore Game", "Reset looks and trainer effects; keep money"}
+};
+
 struct CarChoice { const char* label; const char* model; };
 constexpr CarChoice cars[] = {
     {"Tempesta", "tempesta"}, {"Thrax", "thrax"}, {"Emerus", "emerus"},
@@ -97,7 +104,8 @@ constexpr Page pages[] = {
     {"CARS", carRows, std::size(carRows)},
     {"MONEY", moneyRows, std::size(moneyRows)},
     {"OUTFIT", outfitRows, std::size(outfitRows)},
-    {"FITNESS", fitnessRows, std::size(fitnessRows)}
+    {"FITNESS", fitnessRows, std::size(fitnessRows)},
+    {"FIX GAME", fixRows, std::size(fixRows)}
 };
 constexpr int pageCount = std::size(pages);
 struct StoryLook {
@@ -155,6 +163,9 @@ struct MenuState {
     int checkingTier = 0;
     int selectedCar = 0;
     int relationship = 50;
+    int wanted = 0;
+    int lockedWanted = 0;
+    bool wantedLock = false;
     int fitnessValues[5] = {50, 50, 1, 1, 1};
     uint32_t fitnessCharacter = 0;
     bool fitnessLoaded = false;
@@ -171,6 +182,14 @@ Vehicle protectedVehicle;
 Vehicle lastSpawned;
 BOOL vehicleDamageable = TRUE;
 BOOL vehicleTyresBurst = TRUE;
+
+// Session snapshots are taken before the first change. No values are guessed for older saves.
+struct CrimeSnapshot { bool saved = false; float score = 0; int condition = 0; };
+CrimeSnapshot originalProfiles[2];
+float originalRelationship = -1.f;
+int originalWanted[2] = {-1, -1};
+struct FitnessSnapshot { bool saved = false; int ranks[4] = {-1, -1, -1, -1}; int phoneLevel = -1; };
+FitnessSnapshot originalFitness[2][5];
 
 const char* tr(const char* value) { return trainerLocale::translated(value, menu.persian); }
 
@@ -254,6 +273,8 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
         } else if (option == Option::SpawnCar) {
             const int count = std::size(cars);
             menu.selectedCar = (menu.selectedCar + step + count) % count;
+        } else if (option == Option::WantedLevel || option == Option::WantedLock) {
+            menu.wanted = std::clamp(menu.wanted + step, 0, 5);
         } else if (option == Option::Relationship) {
             menu.relationship = std::clamp(menu.relationship + step * 5, 0, 100);
         } else if (stat >= 0 && menu.fitnessLoaded) {
@@ -276,6 +297,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
             else if (option == Option::BuckMe) menu.pendingValue = menu.checkingTier;
             else if (option == Option::SpawnCar) menu.pendingValue = menu.selectedCar;
             else if (option == Option::Relationship) menu.pendingValue = menu.relationship;
+            else if (option == Option::WantedLevel || option == Option::WantedLock) menu.pendingValue = menu.wanted;
             else if (stat >= 0) menu.pendingValue = menu.fitnessValues[stat];
             else if (menu.lookPage != LookPage::None) menu.pendingValue = static_cast<int>(menu.lookPage);
         }
@@ -370,6 +392,12 @@ void setProfile(int who, int choice) {
         return;
     }
     const auto key = characterKeys[who];
+    auto& snapshot = originalProfiles[who];
+    if (!snapshot.saved) {
+        const float score = vh::invoke<float>(getCrimeScore, key);
+        if (std::isfinite(score) && score >= -100.f && score <= 10.f)
+            snapshot = {true, score, vh::invoke<int>(getCrimeCondition, key)};
+    }
     vh::invoke<void>(setCrimeCondition, key, choice == 4 ? 3 : 0);
     if (choice < 4) vh::invoke<void>(setCrimeScore, key, profileScores[choice]);
     menu.profile[who] = readProfile(who);
@@ -647,6 +675,16 @@ void adjustFitness(int index, int value) {
     if (!fitnessReady(key, slot)) { report("Fitness stats unavailable for the current character"); return; }
 
     const FitnessSpec& spec = fitness[index];
+    auto& snapshot = originalFitness[key == jasonRecord ? 1 : 0][index];
+    if (!snapshot.saved) {
+        for (int i = 0; i < spec.count; ++i) {
+            const int rank = vh::invoke<int>(readAttribute, slot, spec.ranks[i].id);
+            if (rank >= 0 && rank <= spec.ranks[i].full) snapshot.ranks[i] = rank;
+        }
+        int phoneLevel = -1;
+        if (spec.phoneKey && readPhoneLevel(phoneStat(key, spec.phoneKey), phoneLevel)) snapshot.phoneLevel = phoneLevel;
+        snapshot.saved = true;
+    }
     const int percent = index < 2 ? std::clamp(value, 0, 100) : std::clamp(value, 1, 4) * 25;
     int matched = 0;
     for (int i = 0; i < spec.count; ++i) {
@@ -700,8 +738,9 @@ void changeStoryLook(const Ped& ped, LookPage target, Option action) {
         return;
     }
 
-    const bool undress = action == Option::NakedMandy && target == LookPage::Mandy && !wearlook::mandyUndressed();
-    const bool wasUndressed = target == LookPage::Mandy && wearlook::mandyUndressed();
+    const bool undress = ((action == Option::NakedMandy && target == LookPage::Mandy) ||
+                           (action == Option::NakedVicki && target == LookPage::Vicki)) && !wearlook::undressed(donor);
+    const bool wasUndressed = wearlook::undressed(donor);
     if (!active || !undress) {
         // Use the protagonist we checked above, even if the donor catalog marks a different body.
         bool* const matchBody = wearlook::match();
@@ -718,10 +757,10 @@ void changeStoryLook(const Ped& ped, LookPage target, Option action) {
 
     if (undress) {
         std::string status;
-        wearlook::undressMandy(&status);
+        wearlook::undress(donor, &status);
         report(status);
     } else {
-        if (expected == luciaRecord) wearlook::clearMandyUndressed();
+        if (expected == luciaRecord) wearlook::clearUndressed();
         if (wasUndressed) {
             // The clothes overlay was deliberately skipped during the naked pass.
             wearlook::restoreSavedShopOutfit(donor);
@@ -730,8 +769,125 @@ void changeStoryLook(const Ped& ped, LookPage target, Option action) {
     }
 }
 
+int protagonistIndex(uint32_t key) {
+    return key == jasonRecord ? 1 : key == luciaRecord ? 0 : -1;
+}
+
+bool wantedAvailable() {
+    return nativeExists(0xF6740262543ACD06ull) && nativeExists(0x6D738559B1B46693ull) &&
+           nativeExists(0x88C97E5E37D82C5Full) && nativeExists(0x1D4867B52FB3052Eull);
+}
+
+int wantedTarget(int level) {
+    return std::clamp(level, 0, std::clamp(PLAYER::GET_MAX_WANTED_LEVEL(), 0, 5));
+}
+
+bool changeWanted(const Ped& p, int level, bool remember) {
+    if (!wantedAvailable() || !canPlay(p)) return false;
+    const int before = PLAYER::GET_PLAYER_WANTED_LEVEL(p);
+    if (before == level) return true;
+    const int who = protagonistIndex(activeStoryCharacter());
+    if (remember && who >= 0 && originalWanted[who] < 0 && before >= 0 && before <= 6) originalWanted[who] = before;
+    PLAYER::CLEAR_PLAYER_WANTED_LEVEL(p);
+    if (level > 0) PLAYER::VI_RAISE_PLAYER_WANTED_LEVEL(p, level);
+    return true;
+}
+
+bool restoreSavedStats() {
+    bool verified = true;
+    for (int who = 0; who < 2; ++who) {
+        auto& profile = originalProfiles[who];
+        if (profile.saved) {
+            if (profileAvailable()) {
+                const auto key = characterKeys[who];
+                vh::invoke<void>(setCrimeScore, key, profile.score);
+                vh::invoke<void>(setCrimeCondition, key, profile.condition);
+                if (std::fabs(vh::invoke<float>(getCrimeScore, key) - profile.score) < 0.1f &&
+                    vh::invoke<int>(getCrimeCondition, key) == profile.condition) {
+                    profile.saved = false;
+                } else verified = false;
+            } else verified = false;
+        }
+
+        const auto key = who == 1 ? jasonRecord : luciaRecord;
+        int slot = 0;
+        for (size_t stat = 0; stat < std::size(fitness); ++stat) {
+            auto& snapshot = originalFitness[who][stat];
+            if (!snapshot.saved) continue;
+            if (!fitnessReady(key, slot)) { verified = false; continue; }
+
+            const auto& spec = fitness[stat];
+            bool complete = true;
+            for (int i = 0; i < spec.count; ++i) {
+                if (snapshot.ranks[i] < 0) continue;
+                vh::invoke<void>(setAttribute, slot, spec.ranks[i].id, snapshot.ranks[i]);
+                if (vh::invoke<int>(readAttribute, slot, spec.ranks[i].id) != snapshot.ranks[i]) complete = false;
+            }
+            if (snapshot.phoneLevel >= 0) {
+                const auto phone = phoneStat(key, spec.phoneKey);
+                int current = -1;
+                if (readPhoneLevel(phone, current) && current != snapshot.phoneLevel && nativeExists(statSetInt)) {
+                    STATS::STAT_ID_SET_INT(reinterpret_cast<Any>(&phone), snapshot.phoneLevel);
+                }
+                if (!readPhoneLevel(phone, current) || current != snapshot.phoneLevel) complete = false;
+            }
+            if (complete) snapshot.saved = false;
+            else verified = false;
+        }
+    }
+
+    if (originalRelationship >= 0.f) {
+        if (relation::setForTrainer(static_cast<int>(std::lround(originalRelationship))) &&
+            std::fabs(relation::current() - originalRelationship) < 0.5f) originalRelationship = -1.f;
+        else verified = false;
+    }
+    return verified;
+}
+
+void fixGame(const Ped& p) {
+    menu.healthOn = menu.ammoOn = menu.focusOn = menu.staminaOn = menu.vehicleOn = false;
+    menu.wantedLock = false;
+    menu.profileLoaded = menu.fitnessLoaded = false;
+    vtrackers::cancelPending();
+    wearlook::stopLookChanges();
+    applyHealth({});
+    applyAmmo({});
+    protectVehicle({});
+
+    for (int tries = 0; jobs::busy() && tries < 40; ++tries) WAIT(100);
+    if (jobs::busy()) {
+        report("Look changes stopped. Wait for the current job, then run Fix Game again.");
+        return;
+    }
+    if (game::me() != p || !canPlay(p)) {
+        report("Look changes stopped. Enter free roam and run Fix Game again.");
+        return;
+    }
+
+    const int who = protagonistIndex(activeStoryCharacter());
+    if (wantedAvailable() && who >= 0 && originalWanted[who] >= 0 &&
+        originalWanted[who] <= wantedTarget(5) && changeWanted(p, originalWanted[who], false)) {
+        originalWanted[who] = -1;
+    }
+    const bool stats = restoreSavedStats();
+    if (currentVehicle(p).valid()) {
+        report("Cheats disabled. Exit the vehicle, then run Fix Game again to restore clothes.");
+        return;
+    }
+
+    std::string why;
+    if (!wearlook::restoreWardrobeInPlace(&why)) {
+        util::log("Fix Game: %s", why.c_str());
+        report("Look changes stopped. Outfit restore not confirmed; try reloading a checkpoint.");
+    } else {
+        report(stats ? "Appearance restored. Trainer effects disabled; money kept."
+                     : "Appearance restored. Some previous stats could not be verified.");
+    }
+}
+
 void perform(Option option, int choice, const Ped& ped) {
     switch (option) {
+    case Option::FixGame: fixGame(ped); return;
     case Option::Health: menu.healthOn = !menu.healthOn; return;
     case Option::Ammo: menu.ammoOn = !menu.ammoOn; return;
     case Option::Focus:
@@ -766,11 +922,32 @@ void perform(Option option, int choice, const Ped& ped) {
     case Option::SpawnCar: summonCar(ped, cars[choice]); break;
     case Option::WearLook:
     case Option::NakedMandy:
+    case Option::NakedVicki:
     case Option::SyncShop:
     case Option::RestoreLook:
         changeStoryLook(ped, static_cast<LookPage>(choice), option);
         break;
+    case Option::WantedLevel:
+    case Option::WantedLock: {
+        if (!wantedAvailable()) { report("Wanted control is unavailable"); break; }
+        if (option == Option::WantedLock && menu.wantedLock) {
+            menu.wantedLock = false;
+            report("Wanted lock disabled");
+            break;
+        }
+        const int level = wantedTarget(choice);
+        if (!changeWanted(ped, level, true)) { report("Wanted change was not applied"); break; }
+        menu.wanted = level;
+        if (option == Option::WantedLock) menu.wantedLock = true;
+        if (menu.wantedLock) menu.lockedWanted = level;
+        report(util::fmt(tr("Wanted: %d stars"), level));
+        break;
+    }
     case Option::Relationship:
+        if (originalRelationship < 0.f) {
+            const float original = relation::current();
+            if (std::isfinite(original) && original >= 0.f && original <= 100.f) originalRelationship = original;
+        }
         if (!relation::setForTrainer(choice)) report("Relationship is unavailable on this build or save");
         else {
             const float actual = relation::current();
@@ -845,9 +1022,12 @@ std::string rowValue(Option option) {
     case Option::OpenMandy:
     case Option::OpenVicki:
     case Option::OpenRaul: return "OPEN >";
-    case Option::NakedMandy: return wearlook::mandyUndressed() ? "ON" : "OFF";
+    case Option::NakedMandy: return wearlook::undressed(util::modelKey("cs_mandy")) ? "ON" : "OFF";
+    case Option::NakedVicki: return wearlook::undressed(util::modelKey("cs_vicki")) ? "ON" : "OFF";
     case Option::VehicleGod: return menu.vehicleOn ? "ON" : "OFF";
     case Option::BuckMe: return checkingLabels[menu.checkingTier];
+    case Option::WantedLevel: return util::fmt(tr("%d stars"), menu.wanted);
+    case Option::WantedLock: return menu.wantedLock ? "ON" : "OFF";
     case Option::Relationship: return util::fmt("%d/100", menu.relationship);
     case Option::SpawnCar: return cars[menu.selectedCar].label;
     case Option::Jason: return menu.profileLoaded ? profileNames[menu.profile[0]] : "--";
@@ -937,19 +1117,26 @@ void updateReadiness(ULONGLONG& nextCheck) {
 }
 
 void interfaceScript() {
-    ULONGLONG nextCheck = 0, nextAbility = 0;
+    ULONGLONG nextCheck = 0, nextAbility = 0, nextWanted = 0;
     util::Ini prefs;
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.7.0: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.7.0: F8");
+    util::log("Vodka Trainer 0.8.0: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.8.0: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
             vtrackers::tick(util::now());
             relation::tick(util::now());
-            if (!menu.busy) wearlook::tick(util::now());
+            if (!menu.busy) {
+                wearlook::tick(util::now());
+                const auto time = GetTickCount64();
+                if (menu.wantedLock && time >= nextWanted && wantedAvailable()) {
+                    nextWanted = time + 750;
+                    changeWanted(game::me(), wantedTarget(menu.lockedWanted), true);
+                }
+            }
             if (menu.open && menu.page == 5) {
                 const auto character = activeStoryCharacter();
                 if (menu.fitnessCharacter != character) menu.fitnessLoaded = false;
@@ -972,6 +1159,7 @@ void interfaceScript() {
                     if (showProfiles && profileAvailable()) {
                         menu.profile[0] = readProfile(0);
                         menu.profile[1] = readProfile(1);
+                        if (!menu.wantedLock && wantedAvailable()) menu.wanted = std::clamp(PLAYER::GET_PLAYER_WANTED_LEVEL(current), 0, 5);
                         const float points = relation::current();
                         if (std::isfinite(points) && points >= 0 && points <= 100) menu.relationship = static_cast<int>(std::lround(points));
                         menu.profileLoaded = true;

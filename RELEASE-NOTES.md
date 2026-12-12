@@ -1,13 +1,13 @@
-## 0.7.0
+## 0.8.0
 
-- English/Persian setup with bundled offline installation and verified latest-release downloads.
-- English/Persian trainer menu, toggled with L while the menu is open.
-- Head and hair guards for live clothing commits and appearance recovery.
-- Current-car tracker removal. Instant registration with live capacity validation is pending.
+- Fix Game restores the current character's wardrobe in place, cancels trainer appearance jobs and rolls back tracked session changes. It preserves wallet and BuckMe balances.
+- Naked Vicki added under Outfit → Vicki.
+- Wanted level control and lock from zero to five stars under Profile.
+- Automatic donor appearance reapplication and background character rebuilds are disabled to reduce freezes.
 
-## ۰٫۷٫۰
+## ۰٫۸٫۰
 
-- اینستالر فارسی و انگلیسی با نصب آفلاین و دانلود آخرین ریلیز.
-- منوی فارسی و انگلیسی با کلید L داخل منو.
-- کنترل اجزای سر و مو پس از اعمال لباس و تلاش برای بازگرداندن ظاهر سالم.
-- برداشتن ردیاب خودروی فعلی. ثبت درجا با بررسی ظرفیت گاراژ هنوز آماده نیست.
+- ترمیم بازی برای بازگرداندن لباس شخصیت فعلی در همان محل، توقف تغییر ظاهر و بازگرداندن تنظیمات قابل‌بازیابی این جلسه. موجودی کیف پول و باک‌می حفظ می‌شود.
+- گزینهٔ برداشتن لباس ویکی در دستهٔ Outfit → Vicki.
+- تنظیم و قفل وانتد لول از صفر تا پنج ستاره در دستهٔ Profile.
+- بازاعمال و بازسازی خودکار ظاهر در پس‌زمینه غیرفعال شد تا ریسک فریز کمتر شود.

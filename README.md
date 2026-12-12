@@ -13,11 +13,13 @@ A Windows x64 trainer for GTA VI offline Story Mode through the VODKA compatibil
 
 The setup replaces the trainer and leaves installed ViceHook and XInput loader files in place. If either dependency is absent, setup adds the bundled copy. The `mods` directory and its trainer data directory are created when needed. Existing saves are outside the installer payload.
 
-## What's in 0.7.0
+## What's in 0.8.0
 
-- English and Persian installer with offline and online modes.
-- Outfit fitting preserves head and hair parts and checks the live appearance after committing a piece. When the game reports an incomplete look, the trainer attempts to recover the previous appearance.
-- The Cars page can request removal of the current car's tracker. Instant vehicle registration is pending a reliable check for an owned garage and free capacity in the live game. Register at the game's shop for now.
+- **Fix Game → Restore Game** disables active trainer effects, cancels pending tracker changes, turns off saved donor appearances and requests one in-place wardrobe restore for the character you control. It leaves balances and cash settings alone. Wanted, relationship, criminal profile and fitness changes can be rolled back when their original values were recorded in the current trainer session.
+- **Outfit → Vicki → Naked Vicki** removes supported clothing and accessories while retaining Lucia's story identity. The trainer no longer rebuilds or automatically reapplies donor models while you switch characters.
+- **Profile → Wanted Level** sets 0 to 5 stars within the limit currently allowed by the game. **Lock Wanted** holds the selected level, including zero.
+- For recovery, use **Restore Game** in free roam while on foot. Run it as the other protagonist as well if their visible outfit still needs restoring. A completely frozen game cannot receive a menu command. If the in-place restore is unconfirmed, reload a checkpoint.
+- Cars still supports tracker removal. Instant garage registration is pending a reliable live-capacity check.
 
 ## Build and publish
 

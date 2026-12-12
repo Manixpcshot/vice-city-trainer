@@ -61,9 +61,9 @@ double g_next = 0, g_lastApply = 0, g_winStart = 0, g_controlSince = 0;
 int g_winCount = 0;
 Ped g_lastMe;
 bool g_applying = false;
-bool g_mandyUndressed = false;
-double g_nextMandyStrip = 0.0;
-int g_mandyStripFailures = 0;
+uint64_t g_undressedLook = 0;
+double g_nextStrip = 0.0;
+int g_stripFailures = 0;
 std::vector<uint32_t> g_mandyShopItems, g_vickiShopItems;
 std::vector<uint32_t>* shopItemsFor(uint64_t model) {
     static const uint64_t mandy = util::modelKey("cs_mandy"), vicki = util::modelKey("cs_vicki");
@@ -271,44 +271,44 @@ bool showing(int w, const Ped& p) {
         if (std::any_of(now.begin(), now.end(), [d](const metaped::Component& c) { return c.def == d; })) ++present;
     return present * 2 > g_expect[w].size();
 }
-bool mayStripMandy(int w, const Ped& ped) {
-    static const uint64_t mandy = util::modelKey("cs_mandy");
-    return w == 0 && g_st[w].on && g_st[w].model == mandy &&
+bool mayStripLook(int w, const Ped& ped, uint64_t model) {
+    return w == 0 && shopItemsFor(model) && g_st[w].on && g_st[w].model == model &&
            game::me() == ped && showing(w, ped);
 }
 
-metaped::StripResult stripMandy(const Ped& ped) {
+metaped::StripResult stripLook(const Ped& ped) {
     metaped::StripResult result;
     std::vector<uint32_t> categories;
     if (!metaped::read(ped, &categories, &result.why)) return result;
     if (!metaped::hasBody(categories)) {
-        result.why = "Mandy's base body layers could not be verified";
+        result.why = "The character's base body layers could not be verified";
         return result;
     }
     result = metaped::strip(ped, false);
-    if (!result.baseKept && result.why.empty()) result.why = "Mandy's base body changed";
+    if (!result.baseKept && result.why.empty()) result.why = "The character's base body changed";
     return result;
 }
 
-void keepMandyUndressed(int w, const Ped& ped, double now) {
-    if (!g_mandyUndressed || now < g_nextMandyStrip || !mayStripMandy(w, ped)) return;
-    g_nextMandyStrip = now + 5.0;
+void keepLookUndressed(int w, const Ped& ped, double now) {
+    const uint64_t model = g_undressedLook;
+    if (!model || now < g_nextStrip || !mayStripLook(w, ped, model)) return;
+    g_nextStrip = now + 5.0;
     std::vector<uint32_t> categories;
     if (!metaped::read(ped, &categories, nullptr) || !metaped::hasBody(categories) ||
         metaped::clothing(categories) == 0) return;
 
-    jobs::post("Removing Mandy's clothes", [w, ped] {
-        if (!g_mandyUndressed || !mayStripMandy(w, ped)) return;
-        const auto result = stripMandy(ped);
+    jobs::post("Removing model clothing", [w, ped, model] {
+        if (g_undressedLook != model || !mayStripLook(w, ped, model)) return;
+        const auto result = stripLook(ped);
         if (result.ok && result.base && result.baseKept && result.returned.empty() && result.leftOn.empty()) {
-            g_mandyStripFailures = 0;
+            g_stripFailures = 0;
             return;
         }
-        util::log("Mandy clothing retry: removed %zu; returned %zu; left on %zu; %s",
+        util::log("Model clothing retry: removed %zu; returned %zu; left on %zu; %s",
                   result.removed.size(), result.returned.size(), result.leftOn.size(), result.why.c_str());
-        if (++g_mandyStripFailures >= 3) {
-            g_mandyUndressed = false;
-            util::notify("Naked Mandy paused: the current outfit keeps returning");
+        if (++g_stripFailures >= 3) {
+            g_undressedLook = 0;
+            util::notify("Clothing removal paused: the current outfit keeps returning");
         }
     });
 }
@@ -628,7 +628,8 @@ bool apply(int w, const Ped& p, bool quiet, bool overlay = true) {
         util::log("Appearance integrity check failed for %s; restoring the story outfit", whoName(w));
         g_st[w].on = false;
         g_paused[w] = true;
-        restoreLead(w, p, true, 1.5, "invalid appearance");
+        std::string recovery;
+        if (!restoreWardrobeInPlace(&recovery)) util::log("Appearance recovery: %s", recovery.c_str());
         g_applying = false;
         return false;
     }
@@ -639,7 +640,7 @@ bool apply(int w, const Ped& p, bool quiet, bool overlay = true) {
         g_back[w].paused = false;
         save();
         g_watching[w] = true;
-        if (overlay && w == 0 && !(g_mandyUndressed && shopItemsFor(st.model) == &g_mandyShopItems)) {
+        if (overlay && w == 0 && g_undressedLook != st.model) {
             const auto* items = shopItemsFor(st.model);
             if (items && !items->empty()) {
                 const auto applied = wardrobe::applyShopOutfit(p, *items);
@@ -683,32 +684,32 @@ std::string status() {
 uint64_t model() { load(); const int w = who(game::basePed()); return w >= 0 && g_st[w].on ? g_st[w].model : 0; }
 int look() { load(); const int w = who(game::basePed()); return w >= 0 ? g_st[w].look : 0; }
 
-bool mandyUndressed() { return g_mandyUndressed; }
-void clearMandyUndressed() {
-    g_mandyUndressed = false;
-    g_mandyStripFailures = 0;
+bool undressed(uint64_t model) { return model && g_undressedLook == model; }
+void clearUndressed() {
+    g_undressedLook = 0;
+    g_stripFailures = 0;
 }
 
-bool undressMandy(std::string* status) {
+bool undress(uint64_t model, std::string* status) {
     const Ped ped = game::me();
     const int w = who(ped);
-    if (!mayStripMandy(w, ped)) {
-        *status = "Mandy's look isn't active on Lucia";
+    if (!mayStripLook(w, ped, model)) {
+        *status = "This look is not active on Lucia";
         return false;
     }
 
-    const auto result = stripMandy(ped);
-    if (!result.ok || !result.base || !result.baseKept || !mayStripMandy(w, ped)) {
-        *status = result.why.empty() ? "Could not verify Mandy's appearance" : result.why;
+    const auto result = stripLook(ped);
+    if (!result.ok || !result.base || !result.baseKept || !mayStripLook(w, ped, model)) {
+        *status = result.why.empty() ? "Could not verify the current appearance" : result.why;
         return false;
     }
 
-    g_mandyUndressed = true;
-    g_mandyStripFailures = 0;
-    g_nextMandyStrip = util::now() + 5.0;
+    g_undressedLook = model;
+    g_stripFailures = 0;
+    g_nextStrip = util::now() + 5.0;
     const auto left = result.returned.size() + result.leftOn.size();
     *status = left ? util::fmt("Removed %zu clothing groups; %zu stayed on", result.removed.size(), left)
-                   : "Mandy's clothing and accessories removed";
+                   : "Clothing and accessories removed";
     return true;
 }
 
@@ -742,7 +743,7 @@ bool syncShopOutfit(uint64_t model, std::string* status) {
     }
 
     *saved = std::move(fitted);
-    clearMandyUndressed();
+    clearUndressed();
     save();
     *status = util::fmt("Shop outfit: %zu / %zu pieces fitted", applied, items.size());
     return true;
@@ -758,24 +759,87 @@ void restoreSavedShopOutfit(uint64_t model) {
     }
 }
 
+void stopLookChanges() {
+    load();
+    clearUndressed();
+    for (int w = 0; w < 2; ++w) {
+        g_st[w].on = false;
+        g_paused[w] = false;
+        g_watching[w] = false;
+        g_expect[w].clear();
+        g_back[w].guard = false;
+        g_back[w].paused = true;
+        g_integrity[w] = 0;
+    }
+    save();
+}
+
+bool restoreWardrobeInPlace(std::string* why) {
+    load();
+    const Ped p = game::me();
+    const int w = who(p);
+    if (w < 0 || !game::exists(p)) {
+        if (why) *why = "No story character is ready to restore";
+        return false;
+    }
+
+    // One dress request on the current ped. Do not spawn a stand-in or rebuild the protagonist.
+    const auto& original = !g_back[w].before.empty() ? g_back[w].before : g_back[w].self;
+    std::vector<uint32_t> categories;
+    for (const auto& piece : original) categories.push_back(piece.cat);
+    const unsigned baseline = metaped::appearanceMask(categories);
+    const unsigned required = baseline | metaped::Head | (w == 0 ? metaped::Hair : 0u);
+    {
+        struct WardrobeGuard {
+            WardrobeGuard() { wardrobe::recordHeld(false); }
+            ~WardrobeGuard() { wardrobe::recordHeld(true); }
+        } guard;
+        wardrobe::clearHeldOutfit();
+        if (!metaped::dress(p, {}, why)) return false;
+        // The build runs asynchronously. A full-looking first frame can still be the donor.
+        WAIT(800);
+        if (!metaped::stableAppearance(p, required)) {
+            if (why) *why = "The original wardrobe could not be verified; reload a checkpoint";
+            return false;
+        }
+    }
+    const auto isHead = [](const metaped::Worn& piece) {
+        return metaped::appearanceMask(std::vector<uint32_t>{piece.cat}) & metaped::Head;
+    };
+    if (std::any_of(original.begin(), original.end(), isHead)) {
+        std::vector<metaped::Worn> restored;
+        const bool sameHead = piecesOn(p, &restored) &&
+            std::any_of(original.begin(), original.end(), [&](const metaped::Worn& expected) {
+                return isHead(expected) && std::any_of(restored.begin(), restored.end(), [&](const metaped::Worn& actual) {
+                    return isHead(actual) && actual.item == expected.item;
+                });
+            });
+        if (!sameHead) {
+            if (why) *why = "The original head was not confirmed; reload a checkpoint";
+            return false;
+        }
+    }
+    g_back[w].restored = true;
+    save();
+    return true;
+}
+
 bool restoreCurrentLook() {
     load();
-    const Ped ped = game::me();
-    const int w = who(ped);
+    const int w = who(game::me());
     if (w < 0 || !g_st[w].on) return false;
-    if (w == 0) clearMandyUndressed();
+    if (w == 0) clearUndressed();
     g_st[w].on = false;
     g_paused[w] = false;
     g_watching[w] = false;
     g_expect[w].clear();
-    g_back[w].guard = true;
-    g_back[w].paused = false;
-    g_back[w].fixes = 0;
-    g_back[w].bad = 0;
+    g_back[w].guard = false;
+    g_integrity[w] = 0;
     save();
-    const bool ok = restoreLead(w, ped, true, 1.5, "Restore current character");
-    if (ok) { g_back[w].restored = true; g_integrity[w] = 0; save(); }
-    return ok;
+    std::string why;
+    const bool restored = restoreWardrobeInPlace(&why);
+    if (!restored) util::log("In-place look restore: %s", why.c_str());
+    return restored;
 }
 
 // Wear look `index` of `model` (worker fiber). Called with you as anyone: a model you became is left first (you go back
@@ -924,7 +988,7 @@ void chose(const Ped& p) {
 int takeOff(std::string* whoOut, bool forOutfit) {
     load();
     if (!anyWorn()) return 0;
-    clearMandyUndressed();
+    clearUndressed();
     const bool wasOn = anyOn();
     const Ped me = game::me();
     const int w = who(me);
@@ -1014,34 +1078,14 @@ void backTick(double now) {
 
 // UI fiber, every frame (cheap: a look at the character twice a second while a look is worn).
 void tick(double now) {
+    // Background character rebuilding could run during missions or after a switch.
+    // Only keep the explicitly selected clothing removal while the current look is still visible.
     load();
-    if (now < g_next) return;
+    if (!g_undressedLook || now < g_next || g_applying || jobs::busy()) return;
     g_next = now + kEvery;
-    const Ped me = game::me();
-    const int w = who(me);
-    if (me != g_lastMe) { g_lastMe = me; g_controlSince = now; }  // a new ped (a load, a switch): give the game a moment
-    backTick(now);  // the way back: a lead who wears no look kept in their own
-    if (w < 0 || !g_st[w].on || !g_keep || g_paused[w] || g_applying || jobs::busy()) return;
-    if (now - g_controlSince < kAfterControl || now - g_lastApply < kAgainAfter) return;
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
-    if (showing(w, me)) {
-        keepMandyUndressed(w, me, now);
-        return;
-    }
-    // The game dressed them again (or the look was never put on this session): put it back.
-    if (now - g_winStart > 60.0) g_winStart = now, g_winCount = 0;
-    if (++g_winCount > kMostPerMinute) {
-        g_paused[w] = true;
-        util::log("wear look: the game put %s's own look back %d times in a minute: paused", whoName(w), g_winCount - 1);
-        util::notify(i18n::tr("Wear Their Look paused: the game keeps dressing %s itself (a mission outfit?). Wear Again in Model Changer > Wear Their Look").c_str(),
-                     whoName(w));
-        return;
-    }
-    const bool first = !g_watching[w];
-    jobs::post(i18n::tr("Putting the look back").c_str(), [w, me, first] {
-        if (game::me() != me) return;
-        apply(w, me, !first);
-    });
+    const Ped me = game::me();
+    keepLookUndressed(who(me), me, now);
 }
 
 // Wear Again: the watcher un-paused and the look put on now.
@@ -1055,5 +1099,5 @@ void again() {
 }
 
 // The simulator: forget what was loaded (a new session).
-void testReset() { clearMandyUndressed(); g_mandyShopItems.clear(); g_vickiShopItems.clear(); for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
+void testReset() { clearUndressed(); g_mandyShopItems.clear(); g_vickiShopItems.clear(); for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
 }  // namespace wearlook

@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Vice City Trainer Setup")]
 [assembly: AssemblyProduct("Vice City Trainer")]
-[assembly: AssemblyVersion("0.7.0.0")]
+[assembly: AssemblyVersion("0.8.0.0")]
 
 internal static class Program
 {

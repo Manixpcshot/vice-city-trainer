@@ -250,6 +250,7 @@ struct Look { bool known = false, fromItems = false; uint32_t item = 0; };  // k
 Look look(const Vehicle& v);
 // fixedVersion: a police / captured version (its preset is kept: only the remove call). loud: notify how it went.
 void watch(const Vehicle& v, bool fixedVersion, const std::string& label = std::string(), bool loud = false);
+void cancelPending();
 void tick(double now);
 bool& enabled();                          // Vehicle Spawner > No Trackers (on by default)
 std::string status(const Vehicle& v);     // "None", "Fitted", "?" (can't be read), "" (no vehicle)
@@ -341,9 +342,11 @@ bool active();                                        // the character you are w
 std::string status();                                 // "Jason as Cal", "Lucia as herself"...
 uint64_t model();                                     // the model whose look your story character wears (0 none)
 int look();
-bool mandyUndressed();
-void clearMandyUndressed();
-bool undressMandy(std::string* status);
+bool undressed(uint64_t model);
+void clearUndressed();
+bool undress(uint64_t model, std::string* status);
+void stopLookChanges();
+bool restoreWardrobeInPlace(std::string* why);
 bool syncShopOutfit(uint64_t model, std::string* status);
 bool restoreCurrentLook();
 void restoreSavedShopOutfit(uint64_t model);
