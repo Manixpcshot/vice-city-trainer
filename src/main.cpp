@@ -1,0 +1,1043 @@
+#define NOMINMAX
+#include "kerosene.h"
+#include "trainer_locale.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <iterator>
+#include <string_view>
+
+HMODULE g_module = nullptr;
+extern bool g_unloaded;
+bool g_unloaded = false;
+
+namespace {
+
+constexpr DWORD kMenuKey = VK_F8;
+enum class Option {
+    None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
+    SpawnCar, Repair, Fuel, RemoveTracker, Cash, Bag, BuckMe, StripLucia, DressLucia,
+    OpenMandy, OpenVicki, OpenRaul, WearLook, NakedMandy, SyncShop, RestoreLook, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel
+};
+
+enum class LookPage { None, Mandy, Vicki, Raul };
+
+struct Row { Option id; const char* title; const char* detail; };
+constexpr Row playerRows[] = {
+    {Option::Health, "Unlimited Health", "Stay at full health"},
+    {Option::Ammo, "Unlimited Ammo", "Fire without reloading"},
+    {Option::Focus, "Unlimited Focus", "Keep unlocked Focus charged"},
+    {Option::Stamina, "Unlimited Stamina", "Refill stamina while you move"}
+};
+constexpr Row profileRows[] = {
+    {Option::Jason, "Jason's Profile", "Left / right to choose, Enter to apply"},
+    {Option::Lucia, "Lucia's Profile", "Left / right to choose, Enter to apply"},
+    {Option::Relationship, "Relationship", "Set Jason and Lucia's relationship"}
+};
+constexpr Row carRows[] = {
+    {Option::VehicleGod, "Indestructible Car", "Protect your current vehicle and tyres"},
+    {Option::SpawnCar, "Spawn Vehicle", "Choose a model with left / right"},
+    {Option::Repair, "Repair Vehicle", "Fix your current vehicle"},
+    {Option::Fuel, "Refuel Vehicle", "Fill the current vehicle's tank"},
+    {Option::RemoveTracker, "Remove Vehicle Tracker", "Remove the tracker from the car you're in"}
+};
+constexpr Row moneyRows[] = {
+    {Option::Cash, "Unlimited Cash", "Refill pocket cash after purchases"},
+    {Option::Bag, "Fill Cash Bag", "Top up pocket cash to $20,000"},
+    {Option::BuckMe, "Fill BuckMe", "Choose the Checking limit, then press Enter"}
+};
+constexpr Row outfitRows[] = {
+    {Option::OpenMandy, "Mandy", "Lucia appearance and clothing"},
+    {Option::OpenVicki, "Vicki", "Lucia appearance and clothing"},
+    {Option::OpenRaul, "Raul Bautista", "Jason appearance"},
+    {Option::StripLucia, "Naked Lucia", "Remove clothes while playing as Lucia"},
+    {Option::DressLucia, "Put Clothes Back", "Dress Lucia from her wardrobe"}
+};
+
+constexpr Row mandyRows[] = {
+    {Option::WearLook, "Wear Mandy's Look", "Keep Lucia as the story character"},
+    {Option::SyncShop, "Sync Shop Outfit", "Apply what Lucia equipped at the shop"},
+    {Option::NakedMandy, "Naked Mandy", "Remove clothing and keep Mandy's look"},
+    {Option::RestoreLook, "Restore Lucia", "Take Mandy's look off"}
+};
+
+constexpr Row vickiRows[] = {
+    {Option::WearLook, "Wear Vicki's Look", "Keep Lucia as the story character"},
+    {Option::SyncShop, "Sync Shop Outfit", "Apply what Lucia equipped at the shop"},
+    {Option::RestoreLook, "Restore Lucia", "Take Vicki's look off"}
+};
+
+constexpr Row raulRows[] = {
+    {Option::WearLook, "Wear Raul's Look", "Keep Jason as the story character"},
+    {Option::RestoreLook, "Restore Jason", "Take Raul's look off"}
+};
+
+constexpr Row fitnessRows[] = {
+    {Option::Weight, "Body Weight", "Body size attribute, 0 to 100 percent"},
+    {Option::Muscle, "Muscle Mass", "Muscle attribute, 0 to 100 percent"},
+    {Option::Strength, "Strength Level", "Strength and melee stamina, level 1 to 4"},
+    {Option::Cardio, "Cardio Level", "Stamina and recovery, level 1 to 4"},
+    {Option::FocusLevel, "Focus Level", "Focus capacity and recovery, level 1 to 4"}
+};
+
+struct CarChoice { const char* label; const char* model; };
+constexpr CarChoice cars[] = {
+    {"Tempesta", "tempesta"}, {"Thrax", "thrax"}, {"Emerus", "emerus"},
+    {"Furia", "furia"}, {"Zorrusso", "zorrusso"}, {"Banshee", "banshee"},
+    {"Comet Retro", "cometretro"}
+};
+
+struct Page { const char* label; const Row* rows; int count; };
+constexpr Page pages[] = {
+    {"PLAYER", playerRows, std::size(playerRows)},
+    {"PROFILE", profileRows, std::size(profileRows)},
+    {"CARS", carRows, std::size(carRows)},
+    {"MONEY", moneyRows, std::size(moneyRows)},
+    {"OUTFIT", outfitRows, std::size(outfitRows)},
+    {"FITNESS", fitnessRows, std::size(fitnessRows)}
+};
+constexpr int pageCount = std::size(pages);
+struct StoryLook {
+    const char* label;
+    const char* model;
+    const char* protagonist;
+    Page page;
+};
+constexpr StoryLook lookSpecs[] = {
+    {"Mandy", "cs_mandy", "Lucia", {"OUTFIT / MANDY", mandyRows, std::size(mandyRows)}},
+    {"Vicki", "cs_vicki", "Lucia", {"OUTFIT / VICKI", vickiRows, std::size(vickiRows)}},
+    {"Raul Bautista", "cs_raul", "Jason", {"OUTFIT / RAUL", raulRows, std::size(raulRows)}}
+};
+
+constexpr const char* profileNames[] = {"Professional", "Hardened", "Violent", "Psycho", "Irredeemable"};
+constexpr uint32_t characterKeys[] = {0x257E5BACu, 0x2FE5AF54u}; // Jason, Lucia
+constexpr float profileScores[] = {0.f, -26.f, -56.f, -85.f};
+constexpr uint64_t getCrimeScore = 0xDBC5FD94E329B1B7ull;
+constexpr uint64_t setCrimeScore = 0x4FA3A918D3A62600ull;
+constexpr uint64_t getCrimeProfile = 0x6FD083FFCF8D1155ull;
+constexpr uint64_t getCrimeCondition = 0x8E7E5529D775CC9Full;
+constexpr uint64_t setCrimeCondition = 0xB99BA0E3611EFFBBull;
+
+constexpr uint64_t staminaNative = 0x76405DE098A97F2Full;
+constexpr uint64_t focusEnabled = 0xA062B76B21937A68ull;
+constexpr uint64_t focusCharge = 0x8C63A2329E25363Cull;
+constexpr uint64_t carNative = 0xE5D157829F6B52FEull;
+constexpr uint64_t tyresGet = 0x04A118052839F2CCull;
+constexpr uint64_t tyresSet = 0xCAEF901A142F5B16ull;
+constexpr uint64_t petrolNative = 0x27AF2B2CB362AC7Bull;
+constexpr uint64_t petrolRead = 0x9D3825FF88C2ACF0ull;
+constexpr uint64_t invincibleNative = 0x3BD903475A3C78C9ull;
+constexpr Hash luciaRecord = 0xD058819Fu;
+constexpr int64_t checkingLimits[] = {15000, 100000, 500000, 2000000};
+constexpr const char* checkingLabels[] = {"$15,000", "$100,000", "$500,000", "$2,000,000"};
+
+struct MenuState {
+    bool open = false;
+    bool persian = false;
+    bool supported = false;
+    int page = 0;
+    LookPage lookPage = LookPage::None;
+    int selected = 0;
+    bool healthOn = false;
+    bool ammoOn = false;
+    bool focusOn = false;
+    bool focusLocked = false;
+    bool staminaOn = false;
+    bool cashOn = false;
+    bool vehicleOn = false;
+    int profile[2] = {};
+    bool profileLoaded = false;
+    Option pending = Option::None;
+    int pendingValue = 0;
+    int checkingTier = 0;
+    int selectedCar = 0;
+    int relationship = 50;
+    int fitnessValues[5] = {50, 50, 1, 1, 1};
+    uint32_t fitnessCharacter = 0;
+    bool fitnessLoaded = false;
+    bool busy = false;
+    std::string status;
+    ULONGLONG statusUntil = 0;
+};
+
+MenuState menu;
+Ped protectedPed;
+Ped ammoPed;
+BOOL previousDamageable = TRUE;
+Vehicle protectedVehicle;
+Vehicle lastSpawned;
+BOOL vehicleDamageable = TRUE;
+BOOL vehicleTyresBurst = TRUE;
+
+const char* tr(const char* value) { return trainerLocale::translated(value, menu.persian); }
+
+void report(const std::string& value) {
+    menu.status = tr(value.c_str());
+    menu.statusUntil = GetTickCount64() + 4500;
+    util::log("Vodka Trainer: %s", value.c_str());
+    showNotification(menu.status.c_str());
+}
+
+int fitnessIndex(Option option) {
+    return option >= Option::Weight && option <= Option::FocusLevel
+        ? static_cast<int>(option) - static_cast<int>(Option::Weight) : -1;
+}
+
+const Page& visiblePage() {
+    return menu.lookPage == LookPage::None ? pages[menu.page]
+        : lookSpecs[static_cast<int>(menu.lookPage) - 1].page;
+}
+
+LookPage lookPageFor(Option option) {
+    switch (option) {
+    case Option::OpenMandy: return LookPage::Mandy;
+    case Option::OpenVicki: return LookPage::Vicki;
+    case Option::OpenRaul: return LookPage::Raul;
+    default: return LookPage::None;
+    }
+}
+
+void back() {
+    if (menu.lookPage == LookPage::None) {
+        menu.open = false;
+        return;
+    }
+    menu.selected = static_cast<int>(menu.lookPage) - 1;
+    menu.lookPage = LookPage::None;
+}
+
+void changePage() {
+    menu.lookPage = LookPage::None;
+    menu.page = (menu.page + 1) % pageCount;
+    menu.selected = 0;
+    menu.profileLoaded = false;
+    menu.fitnessLoaded = false;
+}
+
+void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
+    if (repeated || released) return;
+    if (key == kMenuKey) {
+        menu.open = !menu.open;
+        util::log("Vodka Trainer: F8 %s menu", menu.open ? "opened" : "closed");
+        return;
+    }
+    if (!menu.open) return;
+    if (key == 'L') {
+        menu.persian = !menu.persian;
+        util::Ini prefs;
+        prefs.seti("persian", menu.persian ? 1 : 0);
+        prefs.save(util::dataDir() + L"language.ini", "# Trainer language");
+        return;
+    }
+
+    const Page& page = visiblePage();
+    const Option option = page.rows[menu.selected].id;
+    const bool profile = option == Option::Jason || option == Option::Lucia;
+    const int who = option == Option::Lucia ? 1 : 0;
+    const int step = key == VK_LEFT ? -1 : 1;
+    const int stat = fitnessIndex(option);
+    switch (key) {
+    case VK_ESCAPE:
+    case VK_BACK: back(); break;
+    case VK_TAB: changePage(); break;
+    case VK_UP: menu.selected = (menu.selected + page.count - 1) % page.count; break;
+    case VK_DOWN: menu.selected = (menu.selected + 1) % page.count; break;
+    case VK_LEFT:
+    case VK_RIGHT:
+        if (profile && menu.profileLoaded) {
+            menu.profile[who] = (menu.profile[who] + step + 5) % 5;
+        } else if (option == Option::BuckMe) {
+            menu.checkingTier = (menu.checkingTier + step + 4) % 4;
+        } else if (option == Option::SpawnCar) {
+            const int count = std::size(cars);
+            menu.selectedCar = (menu.selectedCar + step + count) % count;
+        } else if (option == Option::Relationship) {
+            menu.relationship = std::clamp(menu.relationship + step * 5, 0, 100);
+        } else if (stat >= 0 && menu.fitnessLoaded) {
+            const int increment = stat < 2 ? 5 : 1;
+            const int minimum = stat < 2 ? 0 : 1;
+            const int maximum = stat < 2 ? 100 : 4;
+            menu.fitnessValues[stat] = std::clamp(menu.fitnessValues[stat] + step * increment, minimum, maximum);
+        }
+        break;
+    case VK_RETURN: {
+        const auto next = lookPageFor(option);
+        if (next != LookPage::None) {
+            menu.lookPage = next;
+            menu.selected = 0;
+            break;
+        }
+        if (menu.supported && (!profile || menu.profileLoaded) && !menu.busy && menu.pending == Option::None) {
+            menu.pending = option;
+            if (profile) menu.pendingValue = menu.profile[who];
+            else if (option == Option::BuckMe) menu.pendingValue = menu.checkingTier;
+            else if (option == Option::SpawnCar) menu.pendingValue = menu.selectedCar;
+            else if (option == Option::Relationship) menu.pendingValue = menu.relationship;
+            else if (stat >= 0) menu.pendingValue = menu.fitnessValues[stat];
+            else if (menu.lookPage != LookPage::None) menu.pendingValue = static_cast<int>(menu.lookPage);
+        }
+        break;
+    }
+    }
+}
+
+bool canPlay(const Ped& ped) {
+    return game::exists(ped) && !ENTITY::IS_ENTITY_DEAD(ped) &&
+           !STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() && CAM::IS_SCREEN_FADED_IN();
+}
+
+void applyHealth(const Ped& current) {
+    if (protectedPed.valid() && (!menu.healthOn || protectedPed != current)) {
+        if (game::exists(protectedPed)) {
+            ENTITY::SET_ENTITY_CAN_BE_DAMAGED(protectedPed, previousDamageable);
+        }
+        protectedPed = {};
+    }
+
+    if (!menu.healthOn || !current.valid()) return;
+    if (!protectedPed.valid()) {
+        previousDamageable = ENTITY::GET_ENTITY_CAN_BE_DAMAGED(current);
+        protectedPed = current;
+    }
+    ENTITY::SET_ENTITY_CAN_BE_DAMAGED(current, FALSE);
+    const int maximum = ENTITY::GET_ENTITY_MAX_HEALTH(current, FALSE);
+    if (maximum > 0 && ENTITY::GET_ENTITY_HEALTH(current) < maximum) {
+        ENTITY::SET_ENTITY_HEALTH(current, maximum, Entity{}, FALSE, FALSE);
+    }
+}
+
+void applyAmmo(const Ped& current) {
+    if (ammoPed.valid() && (!menu.ammoOn || ammoPed != current)) {
+        if (game::exists(ammoPed)) WEAPON::SET_PED_INFINITE_AMMO_CLIP(ammoPed, FALSE);
+        ammoPed = {};
+    }
+    if (menu.ammoOn && current.valid()) {
+        WEAPON::SET_PED_INFINITE_AMMO_CLIP(current, TRUE);
+        ammoPed = current;
+    }
+}
+
+bool checkNatives() {
+    // IDs match the wrappers in the bundled ViceHook SDK for Xbox Series 1.0.2.1.
+    constexpr uint64_t ids[] = {
+        0x6471F11FF69D8A77ull, 0xD1F0E9882BD42914ull, 0x18AFB44582A4E077ull,
+        0xAD6886E212DF34E0ull, 0x0430B50DC8065BD9ull,
+        0x0D0FFA028A20618Cull, 0x46F179E0F2F92ADDull, 0x158C3F087DC97878ull,
+        0x742054EA53D89812ull, 0x494358BE0455E1F9ull, 0x92E8F3C3EA28A89Full
+    };
+    for (const uint64_t id : ids) {
+        if (!nativeExists(id)) return false;
+    }
+    return true;
+}
+
+float menuHorizontalScale() {
+    static float scale = 9.0f / 16.0f;
+    const HWND window = GetForegroundWindow();
+    DWORD process = 0;
+    RECT client{};
+    if (window && GetWindowThreadProcessId(window, &process) &&
+        process == GetCurrentProcessId() && GetClientRect(window, &client) &&
+        client.right > 0 && client.bottom > 0) {
+        scale = (std::min)(1.0f, static_cast<float>(client.bottom) / client.right);
+    }
+    return scale;
+}
+
+bool profileAvailable() {
+    return nativeExists(getCrimeScore) && nativeExists(setCrimeScore) &&
+           nativeExists(getCrimeCondition) && nativeExists(setCrimeCondition);
+}
+
+int readProfile(int who) {
+    const auto key = characterKeys[who];
+    if (vh::invoke<int>(getCrimeCondition, key) == 3) return 4;
+    if (nativeExists(getCrimeProfile)) {
+        const int profile = vh::invoke<int>(getCrimeProfile, key);
+        constexpr int values[] = {7, 5, 4, 2};
+        for (int index = 0; index < 4; ++index) if (profile == values[index]) return index;
+    }
+    const float score = vh::invoke<float>(getCrimeScore, key);
+    return score > -11.f ? 0 : score > -41.f ? 1 : score > -71.f ? 2 : 3;
+}
+
+void setProfile(int who, int choice) {
+    if (!profileAvailable()) {
+        report("Criminal profile unavailable");
+        return;
+    }
+    const auto key = characterKeys[who];
+    vh::invoke<void>(setCrimeCondition, key, choice == 4 ? 3 : 0);
+    if (choice < 4) vh::invoke<void>(setCrimeScore, key, profileScores[choice]);
+    menu.profile[who] = readProfile(who);
+    report(util::fmt("%s: %s%s", who == 0 ? "Jason" : "Lucia",
+                     profileNames[menu.profile[who]], menu.profile[who] == choice ? "" : " (unchanged)"));
+}
+
+bool focusAvailable() {
+    return nativeExists(focusEnabled) && nativeExists(focusCharge);
+}
+
+void fillFocus(const Ped& ped) {
+    menu.focusLocked = !PLAYER::IS_SPECIAL_ABILITY_ENABLED(ped, 0);
+    if (!menu.focusLocked) PLAYER::VI_CHARGE_SPECIAL_ABILITY(ped, 0, 100.f, TRUE, FALSE);
+}
+
+void refreshAbilities(const Ped& ped) {
+    if (menu.focusOn) fillFocus(ped);
+    if (menu.staminaOn) PED::_RESTORE_PED_STAMINA(ped, 100.f);
+}
+Vehicle currentVehicle(const Ped& ped) {
+    return ped.valid() && nativeExists(carNative) ? PED::GET_VEHICLE_PED_IS_USING(ped, FALSE) : Vehicle{};
+}
+
+void protectVehicle(const Vehicle& current) {
+    if (protectedVehicle.valid() && (!menu.vehicleOn || protectedVehicle != current)) {
+        if (game::exists(protectedVehicle)) {
+            if (vehicleDamageable && nativeExists(invincibleNative)) ENTITY::SET_ENTITY_INVINCIBLE(protectedVehicle, FALSE);
+            ENTITY::SET_ENTITY_CAN_BE_DAMAGED(protectedVehicle, vehicleDamageable);
+            VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(protectedVehicle, vehicleTyresBurst);
+        }
+        protectedVehicle = {};
+    }
+    if (!menu.vehicleOn || !game::exists(current)) return;
+
+    if (!protectedVehicle.valid()) {
+        vehicleDamageable = ENTITY::GET_ENTITY_CAN_BE_DAMAGED(current);
+        vehicleTyresBurst = VEHICLE::GET_VEHICLE_TYRES_CAN_BURST(current);
+        protectedVehicle = current;
+    }
+    if (vehicleDamageable && nativeExists(invincibleNative)) ENTITY::SET_ENTITY_INVINCIBLE(current, TRUE);
+    ENTITY::SET_ENTITY_CAN_BE_DAMAGED(current, FALSE);
+    VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(current, FALSE);
+}
+
+bool readableArray(uint64_t address, size_t count) {
+    if (address < 0x10000 || count > UINT64_MAX - address) return false;
+    MEMORY_BASIC_INFORMATION memory{};
+    for (uint64_t cursor = address; cursor < address + count;) {
+        if (!VirtualQuery(reinterpret_cast<const void*>(cursor), &memory, sizeof(memory)) ||
+            memory.State != MEM_COMMIT || memory.Protect & (PAGE_GUARD | PAGE_NOACCESS) ||
+            !(memory.Protect & 0xEE)) return false;
+        const auto end = reinterpret_cast<uint64_t>(memory.BaseAddress) + memory.RegionSize;
+        if (end <= cursor) return false;
+        cursor = end;
+    }
+    return true;
+}
+
+std::vector<Vector3> vehiclePositions(const Ped& player) {
+    std::vector<Vector3> positions;
+    const auto add = [&](const Vehicle& car) {
+        if (game::exists(car)) positions.push_back(ENTITY::GET_ENTITY_COORDS(car, FALSE));
+    };
+    add(currentVehicle(player));
+    add(lastSpawned);
+    if (!nativeExists(0x05DEF27D30079634ull)) return positions;
+
+    alignas(16) uint64_t buffer[8]{};
+    PED::GET_PED_NEARBY_VEHICLES(player, reinterpret_cast<Any>(buffer));
+    const auto address = buffer[0];
+    if (!readableArray(address, 0x28)) return positions;
+    const auto count = reinterpret_cast<const uint64_t*>(address)[2];
+    if (count > 512 || !readableArray(address, 0x28 + count * sizeof(Vehicle))) return positions;
+    const auto* entities = reinterpret_cast<const Vehicle*>(address + 0x28);
+    for (uint64_t index = 0; index < count; ++index) add(entities[index]);
+    return positions;
+}
+
+bool isClear(const Vector3& point, const std::vector<Vector3>& cars) {
+    return std::none_of(cars.begin(), cars.end(), [&](const Vector3& car) {
+        return std::fabs(car.z - point.z) < 3.f &&
+               std::hypot(car.x - point.x, car.y - point.y) < 4.5f;
+    });
+}
+
+bool groundAt(const Vector3& probe, float& height) {
+    if (!nativeExists(0x9CE61954D5D63565ull)) return false;
+    alignas(16) float ground[4]{}, normal[4]{};
+    if (!MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD({probe.x, probe.y, probe.z + 8.f},
+            reinterpret_cast<Any>(ground), reinterpret_cast<Any>(normal))) return false;
+    if (!std::isfinite(ground[0]) || std::fabs(ground[0] - probe.z) > 5.f) return false;
+    height = ground[0];
+    return true;
+}
+
+bool spawnPoint(const Ped& ped, Vector3& position, float& heading) {
+    if (!nativeExists(0x4F1ED7B7E7660CD7ull) || !nativeExists(0x91D0AAF83DCF226Aull) ||
+        !nativeExists(0x6C660BB25792A0F9ull)) return false;
+
+    const auto cars = vehiclePositions(ped);
+    const auto origin = ENTITY::GET_ENTITY_COORDS(ped, FALSE);
+    heading = ENTITY::GET_ENTITY_HEADING(ped);
+    for (const Vector3 offset : {Vector3{0.f, 8.f, 0.f}, Vector3{6.f, 9.f, 0.f},
+                                 Vector3{-6.f, 9.f, 0.f}, Vector3{0.f, 16.f, 0.f},
+                                 Vector3{9.f, 2.f, 0.f}, Vector3{-9.f, 2.f, 0.f},
+                                 Vector3{0.f, -8.f, 0.f}}) {
+        const auto probe = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(ped, offset);
+        if (nativeExists(0x34DBCCABDC3002B3ull)) {
+            alignas(16) float node[8]{}, angle[4]{};
+            if (PATHFIND::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING(probe, reinterpret_cast<Any>(node),
+                    reinterpret_cast<Any>(angle), 1, 3.f, FALSE)) {
+                const Vector3 road{node[0], node[1], node[2] + 0.6f};
+                const float distance = std::hypot(road.x - origin.x, road.y - origin.y);
+                if (distance > 5.f && distance < 38.f && std::fabs(road.z - origin.z) < 6.f &&
+                    std::isfinite(angle[0]) && isClear(road, cars)) {
+                    position = road;
+                    heading = std::fabs(angle[0]) > 6.3f ? angle[0] * 0.017453293f : angle[0];
+                    return true;
+                }
+            }
+        }
+        float ground = 0;
+        if (groundAt(probe, ground) && isClear({probe.x, probe.y, ground}, cars)) {
+            position = {probe.x, probe.y, ground + 0.6f};
+            return true;
+        }
+    }
+    return false;
+}
+
+void summonCar(const Ped& ped, const CarChoice& choice) {
+    const uint64_t model = util::modelKey(choice.model);
+    Vector3 pos{};
+    float heading = 0;
+    if (!spawnPoint(ped, pos, heading)) {
+        report("No usable road or clear ground near the player");
+        return;
+    }
+    Vehicle result{};
+    std::string why;
+    if (!vspawn::vehicle(model, pos, heading, &result, &why) &&
+        !spawnVehicle(model, pos, heading, &result)) {
+        util::log("Vice City Trainer: %s spawn failed: %s", choice.label, why.c_str());
+        report("Vehicle spawn rejected; see ViceHook.log");
+        return;
+    }
+    if (!game::exists(result)) { report("Could not confirm the car spawned"); return; }
+    lastSpawned = result;
+    if (nativeExists(0x37B27ED0E86B4B03ull)) ENTITY::SET_ENTITY_VISIBLE(result, TRUE);
+    if (nativeExists(0xFE1F80AD8D9CCCDAull)) VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(result, FALSE, 0, FALSE);
+    report(util::fmt(tr("%s spawned"), choice.label));
+}
+
+bool controlsStory(const Ped& ped, uint32_t character) {
+    if (nativeExists(0xCFF4391AEED220A9ull) && nativeExists(0x9351E011CE38F58Eull)) {
+        const Entity record = PERSCHAR::VI_GET_PERSISTENT_CHARACTER(character);
+        if (record.valid() && PERSCHAR::_GET_PERSCHAR_PED_INDEX(record) == ped) return true;
+    }
+    if (nativeExists(0xC2AFEF69CD5E1C47ull) && nativeExists(0xE14D40F7F7B2B95Dull)) {
+        const Entity record = PERSCHAR::_GET_PERSCHAR_INDEX_FROM_PED_INDEX(ped);
+        if (record.valid()) {
+            const auto key = static_cast<uint32_t>(PERSCHAR::VI_GET_PERSCHAR_CHARACTER_HASH(record));
+            if (key == character) return true;
+            util::log("Vodka Trainer: active character record = %08X", key);
+        }
+    }
+    return false;
+}
+
+bool controlsLucia(const Ped& ped) { return controlsStory(ped, luciaRecord); }
+
+void changeClothes(const Ped& ped, bool strip) {
+    if (!controlsLucia(ped)) {
+        report("Lucia not identified by the story record; see ViceHook.log");
+        return;
+    }
+    std::string why;
+    if (strip) {
+        const auto result = metaped::strip(ped, true);
+        if (!result.ok || !result.baseKept) {
+            util::log("Vodka Trainer: Lucia outfit: %s", result.why.c_str());
+            report("Could not verify the outfit change");
+        } else {
+            report(result.returned.empty() && result.leftOn.empty() ? "Lucia's clothes removed" : "Some clothing stayed on");
+        }
+    } else if (metaped::dress(ped, {}, &why)) {
+        report("Lucia's wardrobe outfit requested");
+    } else {
+        util::log("Vodka Trainer: restore Lucia outfit: %s", why.c_str());
+        report("Could not restore the wardrobe outfit");
+    }
+}
+
+wallet::Result refillBag(const Ped& ped) {
+    int64_t cash = 0;
+    auto result = wallet::cashOf(ped, &cash);
+    if (result != wallet::Result::Ok) return result;
+    return cash < wallet::kWalletCap ? wallet::credit(ped, wallet::kWalletCap - cash) : wallet::Result::AtLimit;
+}
+
+constexpr uint32_t jasonRecord = 0x072B3FF4u;
+constexpr uint64_t getStoryPlayer = 0x6BB683FC651CCE47ull;
+constexpr uint64_t getPlayerIndex = 0x26A8372BB81C7A4Full;
+constexpr uint64_t getAttrSlot = 0x0CDE8ACB5D22736Dull;
+constexpr uint64_t readAttribute = 0x5BEA2E0B99571F5Aull;
+constexpr uint64_t setAttribute = 0xC9441974E6FA0BD7ull;
+constexpr uint64_t statValid = 0xE368BC003B701E68ull;
+constexpr uint64_t statGetInt = 0x37FD10C1898043D5ull;
+constexpr uint64_t statSetInt = 0x6A19A1115B220A20ull;
+
+struct Attribute { int id; int full; };
+struct FitnessSpec {
+    const char* name;
+    std::array<Attribute, 4> ranks;
+    int count;
+    uint32_t phoneKey;
+};
+
+constexpr FitnessSpec fitness[] = {
+    {"Body weight", {{{14, 100}}}, 1, 0},
+    {"Muscle mass", {{{29, 100}}}, 1, 0},
+    {"Strength", {{{19, 10}, {2, 25}, {32, 100}, {26, 100}}}, 4, 0xBA36579Au},
+    {"Cardio", {{{1, 10}, {31, 100}, {25, 100}}}, 3, 0x151FA137u},
+    {"Focus", {{{3, 100}, {33, 100}, {27, 100}}}, 3, 0xE391E9E5u}
+};
+
+uint32_t activeStoryCharacter() {
+    if (!nativeExists(getStoryPlayer) || !nativeExists(getPlayerIndex)) return 0;
+    const auto key = static_cast<uint32_t>(PLAYER::VI_GET_PLAYER_CHARACTER_HASH(PLAYER::GET_PLAYER_INDEX()));
+    return key == jasonRecord || key == luciaRecord ? key : 0;
+}
+
+bool fitnessReady(uint32_t key, int& slot) {
+    if (!key || !nativeExists(getAttrSlot) || !nativeExists(readAttribute) || !nativeExists(setAttribute)) return false;
+    slot = vh::invoke<int>(getAttrSlot, key);
+    return slot >= 0;
+}
+
+struct alignas(16) FitnessStat {
+    uint32_t base = 0x29BF0DEEu;
+    uint32_t item;
+    uint32_t scope;
+    uint32_t flags = UINT32_MAX;
+};
+FitnessStat phoneStat(uint32_t character, uint32_t item) {
+    return {0x29BF0DEEu, item, character == luciaRecord ? 0xB3634B85u : 0x25350E5Cu, UINT32_MAX};
+}
+
+bool readPhoneLevel(const FitnessStat& stat, int& value) {
+    if (!stat.item || !nativeExists(statValid) || !nativeExists(statGetInt)) return false;
+    alignas(16) int result[4]{};
+    const auto id = reinterpret_cast<Any>(&stat);
+    if (!STATS::STAT_ID_IS_VALID(id) || !STATS::STAT_ID_GET_INT(id, reinterpret_cast<Any>(result))) return false;
+    value = result[0];
+    return value >= 0 && value <= 4;
+}
+
+void readFitness(int slot, uint32_t character) {
+    for (int index = 0; index < static_cast<int>(std::size(fitness)); ++index) {
+        const auto& spec = fitness[index];
+        const Attribute first = spec.ranks[0];
+        const int rank = vh::invoke<int>(readAttribute, slot, first.id);
+        const int percent = (std::clamp(rank, 0, first.full) * 100 + first.full / 2) / first.full;
+        int level = 0;
+        if (index < 2) menu.fitnessValues[index] = percent;
+        else if (readPhoneLevel(phoneStat(character, spec.phoneKey), level)) menu.fitnessValues[index] = std::clamp(level, 1, 4);
+        else menu.fitnessValues[index] = std::clamp((percent + 12) / 25, 1, 4);
+    }
+}
+
+void adjustFitness(int index, int value) {
+    const auto key = activeStoryCharacter();
+    int slot = 0;
+    if (!fitnessReady(key, slot)) { report("Fitness stats unavailable for the current character"); return; }
+
+    const FitnessSpec& spec = fitness[index];
+    const int percent = index < 2 ? std::clamp(value, 0, 100) : std::clamp(value, 1, 4) * 25;
+    int matched = 0;
+    for (int i = 0; i < spec.count; ++i) {
+        const auto& rank = spec.ranks[i];
+        const int points = (rank.full * percent + 50) / 100;
+        vh::invoke<void>(setAttribute, slot, rank.id, points);
+        if (vh::invoke<int>(readAttribute, slot, rank.id) == points) ++matched;
+    }
+    if (!matched) { report(util::fmt("%s: change not confirmed", spec.name)); return; }
+    if (index < 2) {
+        report(util::fmt("%s set to %d%%", spec.name, percent));
+        return;
+    }
+    const auto phone = phoneStat(key, spec.phoneKey);
+    int level = 0;
+    const int target = percent / 25;
+    const bool ready = readPhoneLevel(phone, level);
+    if (ready && level != target && nativeExists(statSetInt)) {
+        STATS::STAT_ID_SET_INT(reinterpret_cast<Any>(&phone), target);
+    }
+    const bool phoneUpdated = ready && readPhoneLevel(phone, level) && level == target;
+    util::log("Vice City Trainer: %s attributes %d/%d matched, app level %d wanted %d",
+              spec.name, matched, spec.count, ready ? level : -1, target);
+    if (phoneUpdated && matched == spec.count) report(util::fmt("%s level %d/4", spec.name, target));
+    else if (phoneUpdated) report(util::fmt("%s level %d/4; some ranks unchanged", spec.name, target));
+    else report(util::fmt("%s: %d/%d ranks set; phone level unconfirmed", spec.name, matched, spec.count));
+}
+
+void changeStoryLook(const Ped& ped, LookPage target, Option action) {
+    if (target == LookPage::None) return;
+    const auto& spec = lookSpecs[static_cast<int>(target) - 1];
+    const uint32_t expected = target == LookPage::Raul ? jasonRecord : luciaRecord;
+    const uint32_t current = activeStoryCharacter();
+    if (current ? current != expected : !controlsStory(ped, expected)) {
+        report(util::fmt(tr("Play as %s first"), spec.protagonist));
+        return;
+    }
+    if (jobs::busy()) { report("A wardrobe job is still running"); return; }
+    const auto donor = util::modelKey(spec.model);
+    const bool active = wearlook::active() && wearlook::model() == donor;
+    if (action == Option::RestoreLook) {
+        if (!active) { report("This character look is not active"); return; }
+        report(wearlook::restoreCurrentLook() ? util::fmt(tr("Restored %s's look"), spec.protagonist)
+                                             : "Could not restore the original look");
+        return;
+    }
+    if (action == Option::SyncShop) {
+        std::string status;
+        wearlook::syncShopOutfit(donor, &status);
+        report(status);
+        return;
+    }
+
+    const bool undress = action == Option::NakedMandy && target == LookPage::Mandy && !wearlook::mandyUndressed();
+    const bool wasUndressed = target == LookPage::Mandy && wearlook::mandyUndressed();
+    if (!active || !undress) {
+        // Use the protagonist we checked above, even if the donor catalog marks a different body.
+        bool* const matchBody = wearlook::match();
+        const bool previous = *matchBody;
+        *matchBody = false;
+        std::string why;
+        const int result = wearlook::start(donor, 0, &why);
+        *matchBody = previous;
+        if (result != 1) {
+            report(why.empty() ? "Could not apply this appearance" : why);
+            return;
+        }
+    }
+
+    if (undress) {
+        std::string status;
+        wearlook::undressMandy(&status);
+        report(status);
+    } else {
+        if (expected == luciaRecord) wearlook::clearMandyUndressed();
+        if (wasUndressed) {
+            // The clothes overlay was deliberately skipped during the naked pass.
+            wearlook::restoreSavedShopOutfit(donor);
+        }
+        report(util::fmt(tr("%s's look applied to %s"), spec.label, spec.protagonist));
+    }
+}
+
+void perform(Option option, int choice, const Ped& ped) {
+    switch (option) {
+    case Option::Health: menu.healthOn = !menu.healthOn; return;
+    case Option::Ammo: menu.ammoOn = !menu.ammoOn; return;
+    case Option::Focus:
+        if (focusAvailable()) {
+            menu.focusOn = !menu.focusOn;
+            menu.focusLocked = menu.focusOn && canPlay(ped) && !PLAYER::IS_SPECIAL_ABILITY_ENABLED(ped, 0);
+        }
+        else report("Focus unavailable");
+        return;
+    case Option::Stamina:
+        if (nativeExists(staminaNative)) menu.staminaOn = !menu.staminaOn;
+        else report("Stamina unavailable");
+        return;
+    case Option::VehicleGod:
+        if (nativeExists(carNative) && nativeExists(tyresGet) && nativeExists(tyresSet)) menu.vehicleOn = !menu.vehicleOn;
+        else report("Vehicle protection unavailable");
+        return;
+    case Option::Cash: menu.cashOn = !menu.cashOn; return;
+    default: break;
+    }
+    if (!canPlay(ped)) { report("Enter free roam first"); return; }
+    const int stat = fitnessIndex(option);
+    if (stat >= 0) {
+        if (menu.fitnessLoaded && activeStoryCharacter() == menu.fitnessCharacter) adjustFitness(stat, choice);
+        else report("Open Fitness while playing as Jason or Lucia");
+        return;
+    }
+
+    switch (option) {
+    case Option::Jason: setProfile(0, choice); break;
+    case Option::Lucia: setProfile(1, choice); break;
+    case Option::SpawnCar: summonCar(ped, cars[choice]); break;
+    case Option::WearLook:
+    case Option::NakedMandy:
+    case Option::SyncShop:
+    case Option::RestoreLook:
+        changeStoryLook(ped, static_cast<LookPage>(choice), option);
+        break;
+    case Option::Relationship:
+        if (!relation::setForTrainer(choice)) report("Relationship is unavailable on this build or save");
+        else {
+            const float actual = relation::current();
+            if (std::isfinite(actual) && std::fabs(actual - choice) < 0.5f) {
+                report(util::fmt(tr("Relationship set to %d/100"), choice));
+            } else report("Relationship change unconfirmed; see ViceHook.log");
+        }
+        break;
+    case Option::RemoveTracker: {
+        const Vehicle car = currentVehicle(ped);
+        if (!game::exists(car)) { report("Get into a vehicle first"); break; }
+        vtrackers::watch(car, true, {}, true);
+        report("Tracker removal requested");
+        break;
+    }
+    case Option::Repair:
+    case Option::Fuel: {
+        const Vehicle car = currentVehicle(ped);
+        if (!game::exists(car)) { report("Get into a vehicle first"); break; }
+        if (option == Option::Repair && nativeExists(0x562E51A9867EED7Dull)) {
+            VEHICLE::SET_VEHICLE_FIXED(car);
+            report("Vehicle repaired");
+        } else if (option == Option::Fuel && nativeExists(petrolNative)) {
+            vh::invoke<void>(petrolNative, car, 1.f);
+            alignas(16) float capacity[4]{}, level[4]{};
+            if (nativeExists(petrolRead)) vh::invoke<void>(petrolRead, car, capacity, level);
+            if (capacity[0] > 0.f && level[0] >= 0.f) {
+                report(util::fmt(tr("Fuel: %.0f / %.0f"), level[0], capacity[0]));
+            } else report("Fuel command sent; check the fuel gauge");
+        } else report("Vehicle action unavailable");
+        break;
+    }
+    case Option::Bag: {
+        const auto result = refillBag(ped);
+        report(result == wallet::Result::Ok || result == wallet::Result::AtLimit
+                   ? "Cash bag full" : util::fmt("Cash: %s", wallet::text(result)));
+        break;
+    }
+    case Option::BuckMe: {
+        int64_t before = 0, after = 0;
+        const auto limit = checkingLimits[choice];
+        const auto result = wallet::fillChecking(limit, &before, &after);
+        if (result == wallet::Result::Ok) {
+            report(util::fmt("Checking: $%lld -> $%lld", static_cast<long long>(before), static_cast<long long>(after)));
+        } else if (result == wallet::Result::AtLimit) {
+            report(util::fmt("Checking already at or above %s", checkingLabels[choice]));
+        } else if (result == wallet::Result::NoCashItem) {
+            report("Deposit cash once at an ATM, then retry");
+        } else {
+            report(util::fmt("Checking: %s", wallet::text(result)));
+        }
+        break;
+    }
+    case Option::StripLucia: changeClothes(ped, true); break;
+    case Option::DressLucia: changeClothes(ped, false); break;
+    default: break;
+    }
+}
+
+std::string rowValue(Option option) {
+    const int stat = fitnessIndex(option);
+    if (stat >= 0) {
+        if (!menu.fitnessLoaded) return "--";
+        return util::fmt(stat < 2 ? "%d%%" : "%d/4", menu.fitnessValues[stat]);
+    }
+    switch (option) {
+    case Option::Health: return menu.healthOn ? "ON" : "OFF";
+    case Option::Ammo: return menu.ammoOn ? "ON" : "OFF";
+    case Option::Focus: return menu.focusOn ? (menu.focusLocked ? "LOCKED" : "ON") : "OFF";
+    case Option::Stamina: return menu.staminaOn ? "ON" : "OFF";
+    case Option::Cash: return menu.cashOn ? "ON" : "OFF";
+    case Option::OpenMandy:
+    case Option::OpenVicki:
+    case Option::OpenRaul: return "OPEN >";
+    case Option::NakedMandy: return wearlook::mandyUndressed() ? "ON" : "OFF";
+    case Option::VehicleGod: return menu.vehicleOn ? "ON" : "OFF";
+    case Option::BuckMe: return checkingLabels[menu.checkingTier];
+    case Option::Relationship: return util::fmt("%d/100", menu.relationship);
+    case Option::SpawnCar: return cars[menu.selectedCar].label;
+    case Option::Jason: return menu.profileLoaded ? profileNames[menu.profile[0]] : "--";
+    case Option::Lucia: return menu.profileLoaded ? profileNames[menu.profile[1]] : "--";
+    default: return "ENTER";
+    }
+}
+
+void drawMenu(float scale) {
+    constexpr uint32_t panel = 0x141128F9, border = 0x544272FF;
+    constexpr uint32_t tile = 0x211C39FF, selected = 0x3B2450FF;
+    constexpr uint32_t pink = 0xFF72BCFF, cyan = 0x6CE8DEFF;
+    constexpr uint32_t white = 0xFCF3FDFF, muted = 0xC0B7D1FF;
+    constexpr float originX = 0.035f, originY = 0.115f, width = 0.465f;
+
+    const Page& page = visiblePage();
+    const float footer = 0.148f + 0.070f * page.count;
+    const auto rect = [=](float x, float y, float w, float h, uint32_t color) {
+        drawRect(originX + x * scale, originY + y, w * scale, h, color);
+    };
+    const auto label = [=](const char* value, float x, float y, float size,
+                           uint32_t color, int align = 0) {
+        drawText(tr(value), originX + x * scale, originY + y, size, color, align);
+    };
+
+    rect(-0.006f, 0.007f, width + 0.016f, footer + 0.068f, 0x0C091B7A);
+    rect(0.0f, 0.0f, width, footer + 0.067f, border);
+    rect(0.001f, 0.001f, width - 0.002f, footer + 0.065f, panel);
+    rect(0.f, 0.f, width * 0.62f, 0.004f, pink);
+    rect(width * 0.62f, 0.f, width * 0.38f, 0.004f, cyan);
+    rect(0.002f, 0.004f, width - 0.004f, 0.077f, 0x281C40FE);
+
+    label("Vice City Trainer", menu.persian ? 0.378f : 0.021f, 0.020f, 0.035f, white, menu.persian ? 2 : 0);
+    rect(0.392f, 0.024f, 0.051f, 0.031f, 0x3F2B51FF);
+    label("F8", 0.4175f, 0.031f, 0.016f, cyan, 1);
+
+    if (menu.lookPage != LookPage::None) {
+        rect(0.015f, 0.089f, 0.435f, 0.036f, 0x522B56FF);
+        label(page.label, 0.025f, 0.098f, 0.017f, white);
+    } else for (int tab = 0; tab < pageCount; ++tab) {
+        constexpr float spacing = 0.435f / pageCount;
+        const float x = 0.015f + spacing * tab;
+        const bool current = tab == menu.page;
+        rect(x, 0.089f, spacing - 0.003f, 0.036f, current ? 0x522B56FF : tile);
+        if (current) rect(x, 0.122f, spacing - 0.003f, 0.003f, pink);
+        label(pages[tab].label, x + (spacing - 0.003f) * 0.5f, 0.099f, 0.015f, current ? white : muted, 1);
+    }
+
+    for (int index = 0; index < page.count; ++index) {
+        const Row& row = page.rows[index];
+        const float y = 0.139f + 0.070f * index;
+        const bool active = index == menu.selected;
+        rect(0.015f, y, 0.435f, 0.061f, active ? selected : tile);
+        if (active) rect(0.015f, y, 0.003f, 0.061f, cyan);
+        label(row.title, menu.persian ? 0.307f : 0.027f, y + 0.007f, 0.022f, white, menu.persian ? 2 : 0);
+        label(row.detail, menu.persian ? 0.307f : 0.027f, y + 0.034f, 0.014f, muted, menu.persian ? 2 : 0);
+
+        const auto value = rowValue(row.id);
+        const bool on = value == "ON";
+        rect(0.321f, y + 0.014f, 0.112f, 0.033f, on ? 0x17413FFF : 0x302744FF);
+        label(value.c_str(), 0.377f, y + 0.023f, 0.014f, on ? cyan : muted, 1);
+    }
+
+    rect(0.019f, footer, 0.428f, 0.001f, border);
+    const char* hint = "TAB  Category     UP / DOWN  Select     ENTER  Apply     ESC  Close";
+    if (menu.page == 1 || menu.page == 5 || page.rows[menu.selected].id == Option::SpawnCar)
+        hint = "TAB  Category     LEFT / RIGHT  Adjust     ENTER  Apply";
+    if (page.rows[menu.selected].id == Option::BuckMe) hint = "LEFT / RIGHT  Checking limit     ENTER  Fill     TAB  Category";
+    if (menu.lookPage != LookPage::None) hint = "UP / DOWN  Select     ENTER  Apply     ESC  Back";
+    label(hint, 0.021f, footer + 0.010f, 0.013f, muted);
+    label("L  فارسی / English", 0.444f, footer + 0.035f, 0.013f, muted, 2);
+    if (!menu.supported) label("Waiting for a supported game session", 0.021f, footer + 0.035f, 0.015f, pink);
+    else if (menu.busy) label("Working...", 0.021f, footer + 0.035f, 0.015f, cyan);
+    else if (GetTickCount64() < menu.statusUntil) {
+        const auto text = menu.status.size() > 57 ? menu.status.substr(0, 54) + "..." : menu.status;
+        label(text.c_str(), 0.021f, footer + 0.035f, 0.015f, cyan);
+    }
+}
+
+void updateReadiness(ULONGLONG& nextCheck) {
+    const ULONGLONG now = GetTickCount64();
+    if (menu.supported || now < nextCheck) return;
+    nextCheck = now + 1000;
+    if (getGameVersion() != KEROSENE_GAME_BUILD || !checkNatives()) return;
+    menu.supported = true;
+    util::log("Vodka Trainer: game natives ready");
+}
+
+void interfaceScript() {
+    ULONGLONG nextCheck = 0, nextAbility = 0;
+    util::Ini prefs;
+    prefs.load(util::dataDir() + L"language.ini");
+    menu.persian = prefs.geti("persian", 0) != 0;
+    models::load();
+    util::log("Vodka Trainer 0.7.0: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.7.0: F8");
+    for (;;) {
+        updateReadiness(nextCheck);
+        if (menu.supported) {
+            vtrackers::tick(util::now());
+            relation::tick(util::now());
+            if (!menu.busy) wearlook::tick(util::now());
+            if (menu.open && menu.page == 5) {
+                const auto character = activeStoryCharacter();
+                if (menu.fitnessCharacter != character) menu.fitnessLoaded = false;
+                int slot = 0;
+                if (!menu.fitnessLoaded && canPlay(game::me()) && fitnessReady(character, slot)) {
+                    readFitness(slot, character);
+                    menu.fitnessCharacter = character;
+                    menu.fitnessLoaded = true;
+                }
+            }
+            const bool showProfiles = menu.open && menu.page == 1 && !menu.profileLoaded;
+            if (showProfiles || menu.healthOn || menu.ammoOn || protectedPed.valid() || ammoPed.valid() ||
+                menu.focusOn || menu.staminaOn || menu.vehicleOn || protectedVehicle.valid()) {
+                const Ped ped = game::me();
+                const Ped current = canPlay(ped) ? ped : Ped{};
+                applyHealth(current);
+                applyAmmo(current);
+                if (menu.vehicleOn || protectedVehicle.valid()) protectVehicle(currentVehicle(current));
+                if (current.valid()) {
+                    if (showProfiles && profileAvailable()) {
+                        menu.profile[0] = readProfile(0);
+                        menu.profile[1] = readProfile(1);
+                        const float points = relation::current();
+                        if (std::isfinite(points) && points >= 0 && points <= 100) menu.relationship = static_cast<int>(std::lround(points));
+                        menu.profileLoaded = true;
+                    }
+                    const auto now = GetTickCount64();
+                    if ((menu.focusOn || menu.staminaOn) && now >= nextAbility) {
+                        nextAbility = now + 250;
+                        refreshAbilities(current);
+                    }
+                }
+            }
+        }
+        if (menu.open) {
+            blockGameInput(VH_BLOCK_KEYBOARD);
+            drawMenu(menuHorizontalScale());
+        }
+        WAIT(0);
+    }
+}
+
+void workerScript() {
+    ULONGLONG nextCash = 0;
+    for (;;) {
+        WAIT(0);
+        if (!menu.supported) continue;
+        if (menu.pending != Option::None) {
+            const Option option = menu.pending;
+            const int choice = menu.pendingValue;
+            menu.pending = Option::None;
+            menu.busy = true;
+            perform(option, choice, game::me());
+            menu.busy = false;
+        }
+        const auto now = GetTickCount64();
+        if (!menu.cashOn || now < nextCash) continue;
+        nextCash = now + 2000;
+        const Ped ped = game::me();
+        if (!canPlay(ped)) continue;
+        const auto result = refillBag(ped);
+        switch (result) {
+        case wallet::Result::Ok:
+        case wallet::Result::AtLimit:
+        case wallet::Result::NotReady:
+        case wallet::Result::NoPlayer:
+            break;
+        default:
+            menu.cashOn = false;
+            report(util::fmt("Cash paused: %s", wallet::text(result)));
+            break;
+        }
+    }
+}
+
+} // namespace
+
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        g_module = module;
+        DisableThreadLibraryCalls(module);
+        scriptRegister(module, interfaceScript);
+        scriptRegister(module, workerScript);
+        scriptRegister(module, jobs::workerMain);
+        keyboardHandlerRegister(onKey);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        keyboardHandlerUnregister(onKey);
+        scriptUnregister(module);
+    }
+    return TRUE;
+}
