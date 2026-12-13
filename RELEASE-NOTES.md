@@ -1,3 +1,15 @@
+## 0.10.12
+
+- Spawn eight motorcycles under **Cars → Aircraft & Bikes**.
+- **Add Cash** offers $1,000, $5,000 or $10,000, up to the $20,000 wallet cap. Automatic wallet top-ups check sooner and retry after temporary character or inventory changes.
+- The trainer reuses fitted labels and polls window size and unavailable armory data less often.
+
+## ۰٫۱۰٫۱۲
+
+- هشت موتورسیکلت در بخش **خودرو ← وسایل پرنده و موتورها** قابل اسپاون شدند.
+- **افزودن پول نقد** مبالغ ۱٬۰۰۰، ۵٬۰۰۰ یا ۱۰٬۰۰۰ دلار را تا سقف ۲۰٬۰۰۰ دلار کیف اضافه می‌کند. شارژ خودکار کیف زودتر بررسی می‌شود و بعد از تغییر موقت شخصیت یا موجودی دوباره تلاش می‌کند.
+- ترینر متن‌های اندازه‌گیری‌شده را دوباره استفاده می‌کند و اندازهٔ پنجره و داده‌های فعلاً در دسترس نبودۀ اسلحه‌خانه را با فاصله بررسی می‌کند.
+
 ## 0.10.11
 
 - Aircraft is available under Cars in the F8 trainer. Four helicopters, five airplanes and three military aircraft can be spawned from an open, level area on foot.

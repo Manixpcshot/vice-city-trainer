@@ -13,6 +13,7 @@
 #include <iterator>
 #include <map>
 #include <string_view>
+#include <tuple>
 
 #pragma comment(lib, "shell32.lib")
 
@@ -26,7 +27,7 @@ constexpr DWORD kMenuKey = VK_F8;
 enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
     SpawnCar, Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe,
-    AppearanceTools, WearMandy, NakedMandy, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves, StoryBrowse, StoryQueue, StorySources, StoryResult, NakedLucia, Aircraft, SpawnHelicopter, SpawnPlane, SpawnMilitaryAircraft
+    AppearanceTools, WearMandy, NakedMandy, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves, StoryBrowse, StoryQueue, StorySources, StoryResult, NakedLucia, Aircraft, SpawnHelicopter, SpawnPlane, SpawnMilitaryAircraft, SpawnMotorcycle, AddCash
 };
 
 struct Row { Option id; const char* title; const char* detail; };
@@ -52,12 +53,13 @@ constexpr Row carRows[] = {
     {Option::RegisterCar, "Register in Trainer Garage", "Save the current car, even with a tracker"},
     {Option::SpawnSavedCar, "Spawn Registered Car", "Left / right to pick a trainer garage slot"},
     {Option::RemoveSavedCar, "Clear Trainer Garage Slot", "Left / right to choose the slot to clear"},
-    {Option::Aircraft, "Aircraft", "Open the aircraft spawner"}
+    {Option::Aircraft, "Aircraft & Bikes", "Open the aircraft and motorcycle spawner"}
 };
 constexpr Row moneyRows[] = {
-    {Option::Cash, "Unlimited Cash", "Refill pocket cash after purchases"},
+    {Option::Cash, "Unlimited Cash", "Refill pocket cash automatically"},
     {Option::Bag, "Fill Cash Bag", "Top up pocket cash to $20,000"},
-    {Option::BuckMe, "Fill BuckMe", "Choose the Checking limit, then press Enter"}
+    {Option::BuckMe, "Fill BuckMe", "Choose the Checking limit, then press Enter"},
+    {Option::AddCash, "Add Cash", "Choose an amount and press Enter"}
 };
 constexpr Row appearanceToggle{Option::AppearanceTools, "Character Appearance Tools", "Enable manual outfit changes for this session"};
 constexpr Row outfitOffRows[] = {
@@ -101,6 +103,7 @@ constexpr const wchar_t* chapterUrls[] = {
 };
 
 constexpr Row aircraftRows[] = {
+    {Option::SpawnMotorcycle, "Motorcycles", "Choose a motorcycle and press Enter"},
     {Option::SpawnHelicopter, "Helicopters", "Choose a helicopter and press Enter"},
     {Option::SpawnPlane, "Airplanes", "Choose an airplane and press Enter"},
     {Option::SpawnMilitaryAircraft, "Military Aircraft", "One fighter jet and two attack helicopters"}
@@ -153,6 +156,10 @@ int aircraftGroup(Option option) {
 }
 
 struct CarChoice { const char* label; const char* model; uint32_t preset = 0; };
+constexpr CarChoice motorcycles[] = {
+    {"Carbon RS", "carbonrs"}, {"Double-T", "double"}, {"SFB 1000", "sfb1000"}, {"Lectro", "lectro"},
+    {"Sanchez", "sanchez"}, {"Manchez", "manchez"}, {"Enduro", "enduro"}, {"Zombie Bobber", "zombieb"}
+};
 constexpr CarChoice cars[] = {
     {"Tempesta", "tempesta"}, {"Thrax", "thrax"}, {"Emerus", "emerus"},
     {"Furia", "furia"}, {"Zorrusso", "zorrusso"}, {"Banshee", "banshee"},
@@ -202,6 +209,8 @@ constexpr uint64_t petrolNative = 0x27AF2B2CB362AC7Bull;
 constexpr uint64_t petrolRead = 0x9D3825FF88C2ACF0ull;
 constexpr uint64_t invincibleNative = 0x3BD903475A3C78C9ull;
 constexpr Hash luciaRecord = 0xD058819Fu;
+constexpr int64_t cashAmounts[] = {1000, 5000, 10000};
+constexpr const char* cashLabels[] = {"$1,000", "$5,000", "$10,000"};
 constexpr int64_t checkingLimits[] = {15000, 100000, 500000, 2000000};
 constexpr const char* checkingLabels[] = {"$15,000", "$100,000", "$500,000", "$2,000,000"};
 
@@ -217,6 +226,8 @@ struct MenuState {
     bool focusLocked = false;
     bool staminaOn = false;
     bool cashOn = false;
+    ULONGLONG nextCash = 0;
+    int cashAmount = 0;
     bool vehicleOn = false;
     int profile[2] = {};
     bool profileLoaded = false;
@@ -236,6 +247,7 @@ struct MenuState {
     int storyChapter = 0;
     int checkingTier = 0;
     int selectedCar = 0;
+    int selectedMotorcycle = 0;
     int garageSlot = 0;
     int relationship = 50;
     int wanted = 0;
@@ -368,7 +380,13 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
     case VK_DOWN: menu.selected = (menu.selected + 1) % page.count; break;
     case VK_LEFT:
     case VK_RIGHT:
-        if (air >= 0) {
+        if (option == Option::SpawnMotorcycle) {
+            const int count = std::size(motorcycles);
+            menu.selectedMotorcycle = (menu.selectedMotorcycle + step + count) % count;
+        } else if (option == Option::AddCash) {
+            const int count = std::size(cashAmounts);
+            menu.cashAmount = (menu.cashAmount + step + count) % count;
+        } else if (air >= 0) {
             const int count = aircraftGroups[air].count;
             menu.selectedAircraft[air] = (menu.selectedAircraft[air] + step + count) % count;
         } else if (option == Option::StoryQueue && !storySaves::entries().empty()) {
@@ -399,7 +417,9 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
     case VK_RETURN: {
         if (menu.supported && (!profile || menu.profileLoaded) && !menu.busy && menu.pending == Option::None) {
             menu.pending = option;
-            if (air >= 0) menu.pendingValue = menu.selectedAircraft[air];
+            if (option == Option::SpawnMotorcycle) menu.pendingValue = menu.selectedMotorcycle;
+            else if (option == Option::AddCash) menu.pendingValue = menu.cashAmount;
+            else if (air >= 0) menu.pendingValue = menu.selectedAircraft[air];
             else if (profile) menu.pendingValue = menu.profile[who];
             else if (option == Option::BuckMe) menu.pendingValue = menu.checkingTier;
             else if (option == Option::SpawnCar) menu.pendingValue = menu.selectedCar;
@@ -465,6 +485,10 @@ bool checkNatives() {
 
 float menuHorizontalScale() {
     static float scale = 9.0f / 16.0f;
+    static ULONGLONG nextRead = 0;
+    const auto now = GetTickCount64();
+    if (now < nextRead) return scale;
+    nextRead = now + 250;
     const HWND window = GetForegroundWindow();
     DWORD process = 0;
     RECT client{};
@@ -813,11 +837,39 @@ bool controlsStory(const Ped& ped, uint32_t character) {
     return false;
 }
 
-wallet::Result refillBag(const Ped& ped) {
-    int64_t cash = 0;
-    auto result = wallet::cashOf(ped, &cash);
-    if (result != wallet::Result::Ok) return result;
-    return cash < wallet::kWalletCap ? wallet::credit(ped, wallet::kWalletCap - cash) : wallet::Result::AtLimit;
+void addPocketCash(const Ped& ped, int64_t amount) {
+    int64_t before = 0, after = 0;
+    const auto result = wallet::credit(ped, amount, &before, &after);
+    if (result == wallet::Result::Ok) {
+        report(util::fmt(tr("Cash added: $%lld. Wallet: $%lld"),
+                         static_cast<long long>(after - before), static_cast<long long>(after)));
+    } else if (result == wallet::Result::AtLimit) {
+        report("Cash bag full");
+    } else {
+        report(util::fmt(tr("Cash: %s"), wallet::text(result)));
+    }
+}
+
+void refillUnlimitedCash(ULONGLONG now) {
+    if (!menu.cashOn || now < menu.nextCash) return;
+    menu.nextCash = now + 500;
+    const auto ped = game::me();
+    if (!canPlay(ped)) return;
+
+    switch (const auto result = wallet::credit(ped, wallet::kWalletCap)) {
+    case wallet::Result::Ok:
+    case wallet::Result::AtLimit:
+        break;
+    case wallet::Result::NotReady:
+    case wallet::Result::NoPlayer:
+    case wallet::Result::NoOwnWallet:
+    case wallet::Result::Unconfirmed:
+        menu.nextCash = GetTickCount64() + 1500;
+        break;
+    default:
+        menu.cashOn = false;
+        report(util::fmt(tr("Cash paused: %s"), wallet::text(result)));
+    }
 }
 
 constexpr uint32_t jasonRecord = 0x072B3FF4u;
@@ -1196,7 +1248,10 @@ void perform(Option option, int choice, const Ped& ped) {
         if (nativeExists(carNative) && nativeExists(tyresGet) && nativeExists(tyresSet)) menu.vehicleOn = !menu.vehicleOn;
         else report("Vehicle protection unavailable");
         return;
-    case Option::Cash: menu.cashOn = !menu.cashOn; return;
+    case Option::Cash:
+        menu.cashOn = !menu.cashOn;
+        menu.nextCash = 0;
+        return;
     default: break;
     }
     if (!menu.appearanceTools && (option == Option::WearMandy || option == Option::NakedMandy ||
@@ -1221,6 +1276,9 @@ void perform(Option option, int choice, const Ped& ped) {
     case Option::Jason: setProfile(0, choice); break;
     case Option::Lucia: setProfile(1, choice); break;
     case Option::SpawnCar: summonCar(ped, cars[choice]); break;
+    case Option::SpawnMotorcycle:
+        if (choice >= 0 && choice < static_cast<int>(std::size(motorcycles))) summonCar(ped, motorcycles[choice]);
+        break;
     case Option::SpawnHelicopter:
     case Option::SpawnPlane:
     case Option::SpawnMilitaryAircraft: {
@@ -1291,12 +1349,10 @@ void perform(Option option, int choice, const Ped& ped) {
         } else report("Vehicle action unavailable");
         break;
     }
-    case Option::Bag: {
-        const auto result = refillBag(ped);
-        report(result == wallet::Result::Ok || result == wallet::Result::AtLimit
-                   ? "Cash bag full" : util::fmt("Cash: %s", wallet::text(result)));
+    case Option::Bag: addPocketCash(ped, wallet::kWalletCap); break;
+    case Option::AddCash:
+        if (choice >= 0 && choice < static_cast<int>(std::size(cashAmounts))) addPocketCash(ped, cashAmounts[choice]);
         break;
-    }
     case Option::BuckMe: {
         int64_t before = 0, after = 0;
         const auto limit = checkingLimits[choice];
@@ -1337,6 +1393,8 @@ std::string rowValue(Option option) {
     case Option::Focus: return menu.focusOn ? (menu.focusLocked ? "LOCKED" : "ON") : "OFF";
     case Option::Stamina: return menu.staminaOn ? "ON" : "OFF";
     case Option::Cash: return menu.cashOn ? "ON" : "OFF";
+    case Option::AddCash: return cashLabels[menu.cashAmount];
+    case Option::SpawnMotorcycle: return motorcycles[menu.selectedMotorcycle].label;
     case Option::WearMandy: return wearlook::active() ? "ON" : "OFF";
     case Option::NakedMandy: return wearlook::undressed(util::modelKey("cs_mandy")) ? "ON" : "OFF";
     case Option::VehicleGod: return menu.vehicleOn ? "ON" : "OFF";
@@ -1402,6 +1460,15 @@ void armoryIcon(const weapons::CatalogWeapon& weapon, float x, float y, float w,
     }
 }
 
+const std::string& fittedMenuText(const char* localized, float width, float size) {
+    using Key = std::tuple<std::string, float, float>;
+    static std::map<Key, std::string> cache;
+    Key key{localized, width, size};
+    if (const auto found = cache.find(key); found != cache.end()) return found->second;
+    if (cache.size() >= 256) cache.clear();
+    return cache.emplace(std::move(key), ui::fitOverlayText(localized, width, size)).first->second;
+}
+
 void drawMenu(float scale) {
     constexpr uint32_t panel = 0x141128F9, border = 0x544272FF;
     constexpr uint32_t tile = 0x211C39FF, selected = 0x3B2450FF;
@@ -1423,7 +1490,7 @@ void drawMenu(float scale) {
     };
     const auto fitLabel = [=](const char* value, float x, float y, float maxWidth, float size,
                               uint32_t color, int align = 0) {
-        const auto fitted = ui::fitOverlayText(tr(value), maxWidth, size);
+        const auto& fitted = fittedMenuText(tr(value), maxWidth, size);
         drawText(fitted.c_str(), originX + x * scale, originY + y, size, color, align);
     };
 
@@ -1535,13 +1602,13 @@ void updateReadiness(ULONGLONG& nextCheck) {
 }
 
 void interfaceScript() {
-    ULONGLONG nextCheck = 0, nextAbility = 0, nextWanted = 0;
+    ULONGLONG nextCheck = 0, nextAbility = 0, nextWanted = 0, nextArmoryCheck = 0;
     util::Ini prefs;
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.11: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.11: F8");
+    util::log("Vodka Trainer 0.10.12: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.12: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
@@ -1591,7 +1658,9 @@ void interfaceScript() {
         }
         if (menu.open) {
             blockGameInput(VH_BLOCK_KEYBOARD);
-            if (menu.page == armoryPage && menu.supported && !menu.catalog) {
+            const auto time = GetTickCount64();
+            if (menu.page == armoryPage && menu.supported && !menu.catalog && time >= nextArmoryCheck) {
+                nextArmoryCheck = time + 500;
                 const auto& entries = weapons::catalog();
                 if (!entries.empty()) {
                     menu.catalog = &entries;
@@ -1610,18 +1679,22 @@ void interfaceScript() {
 }
 
 void workerScript() {
-    ULONGLONG nextCash = 0;
+    ULONGLONG nextStoryPoll = 0;
     ULONGLONG recoveryCheck = 0, fixReadySince = 0;
     Ped recoveryPed;
     for (;;) {
         WAIT(0);
         if (!menu.supported) continue;
-        if (const char* status = storySaves::poll()) {
-            if (std::string_view(status) == "Choose a save and press Enter") {
-                menu.storySave = 0;
-                if (menu.storyOpen) menu.selected = 1;
+        const auto started = GetTickCount64();
+        if (started >= nextStoryPoll) {
+            nextStoryPoll = started + 75;
+            if (const char* status = storySaves::poll()) {
+                if (std::string_view(status) == "Choose a save and press Enter") {
+                    menu.storySave = 0;
+                    if (menu.storyOpen) menu.selected = 1;
+                }
+                report(status);
             }
-            report(status);
         }
         if (menu.pending != Option::None) {
             const Option option = menu.pending;
@@ -1647,22 +1720,7 @@ void workerScript() {
                 menu.busy = false;
             }
         }
-        if (!menu.cashOn || now < nextCash) continue;
-        nextCash = now + 2000;
-        const Ped ped = game::me();
-        if (!canPlay(ped)) continue;
-        const auto result = refillBag(ped);
-        switch (result) {
-        case wallet::Result::Ok:
-        case wallet::Result::AtLimit:
-        case wallet::Result::NotReady:
-        case wallet::Result::NoPlayer:
-            break;
-        default:
-            menu.cashOn = false;
-            report(util::fmt("Cash paused: %s", wallet::text(result)));
-            break;
-        }
+        refillUnlimitedCash(now);
     }
 }
 
