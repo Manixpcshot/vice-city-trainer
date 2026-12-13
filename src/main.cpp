@@ -20,11 +20,9 @@ namespace {
 constexpr DWORD kMenuKey = VK_F8;
 enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
-    SpawnCar, Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe, StripLucia, DressLucia,
-    AppearanceTools, OpenMandy, OpenVicki, OpenRaul, WearLook, NakedMandy, NakedVicki, SyncShop, RestoreLook, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon
+    SpawnCar, Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe,
+    AppearanceTools, WearMandy, NakedMandy, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon
 };
-
-enum class LookPage { None, Mandy, Vicki, Raul };
 
 struct Row { Option id; const char* title; const char* detail; };
 constexpr Row playerRows[] = {
@@ -62,30 +60,9 @@ constexpr Row outfitOffRows[] = {
 };
 constexpr Row outfitRows[] = {
     appearanceToggle,
-    {Option::OpenMandy, "Mandy", "Lucia appearance and clothing"},
-    {Option::OpenVicki, "Vicki", "Lucia appearance and clothing"},
-    {Option::OpenRaul, "Raul Bautista", "Jason appearance"},
-    {Option::StripLucia, "Naked Lucia", "Remove clothes while playing as Lucia"},
-    {Option::DressLucia, "Put Clothes Back", "Dress Lucia from her wardrobe"}
-};
-
-constexpr Row mandyRows[] = {
-    {Option::WearLook, "Wear Mandy's Look", "Keep Lucia as the story character"},
-    {Option::SyncShop, "Sync Shop Outfit", "Apply what Lucia equipped at the shop"},
+    {Option::WearMandy, "Mandy", "Keep Lucia as the story character"},
     {Option::NakedMandy, "Naked Mandy", "Remove clothing and keep Mandy's look"},
-    {Option::RestoreLook, "Restore Lucia", "Take Mandy's look off"}
-};
-
-constexpr Row vickiRows[] = {
-    {Option::WearLook, "Wear Vicki's Look", "Keep Lucia as the story character"},
-    {Option::NakedVicki, "Naked Vicki", "Remove clothing and keep Vicki's look"},
-    {Option::SyncShop, "Sync Shop Outfit", "Apply what Lucia equipped at the shop"},
-    {Option::RestoreLook, "Restore Lucia", "Take Vicki's look off"}
-};
-
-constexpr Row raulRows[] = {
-    {Option::WearLook, "Wear Raul's Look", "Keep Jason as the story character"},
-    {Option::RestoreLook, "Restore Jason", "Take Raul's look off"}
+    {Option::FixGame, "Restore Game", "Restore Jason and Lucia, keep money"}
 };
 
 constexpr Row fitnessRows[] = {
@@ -97,7 +74,8 @@ constexpr Row fitnessRows[] = {
 };
 
 constexpr Row fixRows[] = {
-    {Option::FixGame, "Restore Game", "Restore Jason and Lucia, keep money"}
+    {Option::FixGame, "Restore Game", "Restore Jason and Lucia, keep money"},
+    {Option::RepairJason, "Repair Jason's Live Appearance", "Restore Jason's body and outfit during gameplay"}
 };
 
 struct CarChoice { const char* label; const char* model; uint32_t preset = 0; };
@@ -129,18 +107,6 @@ constexpr int outfitPage = 4;
 constexpr Page outfitOffPage{"OUTFIT", outfitOffRows, std::size(outfitOffRows)};
 constexpr int armoryPage = 6;
 constexpr int armoryListRows = 6;
-struct StoryLook {
-    const char* label;
-    const char* model;
-    const char* protagonist;
-    Page page;
-};
-constexpr StoryLook lookSpecs[] = {
-    {"Mandy", "cs_mandy", "Lucia", {"OUTFIT / MANDY", mandyRows, std::size(mandyRows)}},
-    {"Vicki", "cs_vicki", "Lucia", {"OUTFIT / VICKI", vickiRows, std::size(vickiRows)}},
-    {"Raul Bautista", "cs_raul", "Jason", {"OUTFIT / RAUL", raulRows, std::size(raulRows)}}
-};
-
 constexpr const char* profileNames[] = {"Professional", "Hardened", "Violent", "Psycho", "Irredeemable"};
 constexpr uint32_t characterKeys[] = {0x257E5BACu, 0x2FE5AF54u}; // Jason, Lucia
 constexpr float profileScores[] = {0.f, -26.f, -56.f, -85.f};
@@ -168,7 +134,6 @@ struct MenuState {
     bool persian = false;
     bool supported = false;
     int page = 0;
-    LookPage lookPage = LookPage::None;
     int selected = 0;
     bool healthOn = false;
     bool ammoOn = false;
@@ -199,7 +164,7 @@ struct MenuState {
     bool fitnessLoaded = false;
     bool busy = false;
     bool appearanceTools = false;
-    bool fixGamePending = false;
+    Option repairPending = Option::None;
     std::string status;
     ULONGLONG statusUntil = 0;
 };
@@ -238,30 +203,12 @@ int fitnessIndex(Option option) {
 
 const Page& visiblePage() {
     if (menu.page == outfitPage && !menu.appearanceTools) return outfitOffPage;
-    return menu.lookPage == LookPage::None ? pages[menu.page]
-        : lookSpecs[static_cast<int>(menu.lookPage) - 1].page;
+    return pages[menu.page];
 }
 
-LookPage lookPageFor(Option option) {
-    switch (option) {
-    case Option::OpenMandy: return LookPage::Mandy;
-    case Option::OpenVicki: return LookPage::Vicki;
-    case Option::OpenRaul: return LookPage::Raul;
-    default: return LookPage::None;
-    }
-}
-
-void back() {
-    if (menu.lookPage == LookPage::None) {
-        menu.open = false;
-        return;
-    }
-    menu.selected = static_cast<int>(menu.lookPage);
-    menu.lookPage = LookPage::None;
-}
+void back() { menu.open = false; }
 
 void changePage() {
-    menu.lookPage = LookPage::None;
     menu.page = (menu.page + 1) % pageCount;
     menu.selected = 0;
     menu.profileLoaded = false;
@@ -351,12 +298,6 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
         }
         break;
     case VK_RETURN: {
-        const auto next = lookPageFor(option);
-        if (next != LookPage::None) {
-            menu.lookPage = next;
-            menu.selected = 0;
-            break;
-        }
         if (menu.supported && (!profile || menu.profileLoaded) && !menu.busy && menu.pending == Option::None) {
             menu.pending = option;
             if (profile) menu.pendingValue = menu.profile[who];
@@ -366,7 +307,6 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
             else if (option == Option::Relationship) menu.pendingValue = menu.relationship;
             else if (option == Option::WantedLevel || option == Option::WantedLock) menu.pendingValue = menu.wanted;
             else if (stat >= 0) menu.pendingValue = menu.fitnessValues[stat];
-            else if (menu.lookPage != LookPage::None) menu.pendingValue = static_cast<int>(menu.lookPage);
         }
         break;
     }
@@ -691,31 +631,6 @@ bool controlsStory(const Ped& ped, uint32_t character) {
     return false;
 }
 
-bool controlsLucia(const Ped& ped) { return controlsStory(ped, luciaRecord); }
-
-void changeClothes(const Ped& ped, bool strip) {
-    if (!controlsLucia(ped)) {
-        report("Lucia not identified by the story record; see ViceHook.log");
-        return;
-    }
-    std::string why;
-    if (strip) {
-        wearlook::rememberCurrentAppearance();
-        const auto result = metaped::strip(ped, true);
-        if (!result.ok || !result.baseKept) {
-            util::log("Vodka Trainer: Lucia outfit: %s", result.why.c_str());
-            report("Could not verify the outfit change");
-        } else {
-            report(result.returned.empty() && result.leftOn.empty() ? "Lucia's clothes removed" : "Some clothing stayed on");
-        }
-    } else if (wearlook::restoreCurrentLook(&why)) {
-        report(util::fmt(tr("Restored %s's look"), tr("Lucia")));
-    } else {
-        util::log("Vodka Trainer: restore Lucia outfit: %s", why.c_str());
-        report(why.empty() ? "Could not restore the wardrobe outfit" : why);
-    }
-}
-
 wallet::Result refillBag(const Ped& ped) {
     int64_t cash = 0;
     auto result = wallet::cashOf(ped, &cash);
@@ -837,46 +752,19 @@ void adjustFitness(int index, int value) {
     else report(util::fmt("%s: %d/%d ranks set; phone level unconfirmed", spec.name, matched, spec.count));
 }
 
-void changeStoryLook(const Ped& ped, LookPage target, Option action) {
-    if (target == LookPage::None) return;
-    const auto& spec = lookSpecs[static_cast<int>(target) - 1];
-    const uint32_t expected = target == LookPage::Raul ? jasonRecord : luciaRecord;
+void applyMandy(const Ped& ped, bool undress) {
     const uint32_t current = activeStoryCharacter();
-    if (current ? current != expected : !controlsStory(ped, expected)) {
-        report(util::fmt(tr("Play as %s first"), spec.protagonist));
+    if (current ? current != luciaRecord : !controlsStory(ped, luciaRecord)) {
+        report(util::fmt(tr("Play as %s first"), tr("Lucia")));
         return;
     }
     if (jobs::busy()) { report("A wardrobe job is still running"); return; }
-    const auto donor = util::modelKey(spec.model);
+    const auto donor = util::modelKey("cs_mandy");
     const bool active = wearlook::active() && wearlook::model() == donor;
-    if (action == Option::RestoreLook) {
-        std::string why;
-        if (wearlook::restoreCurrentLook(&why, true)) report(util::fmt(tr("Restored %s's look"), tr(spec.protagonist)));
-        else {
-            util::log("Restore %s: %s", spec.protagonist, why.c_str());
-            report(why.empty() ? "Could not restore the original look" : why);
-        }
-        return;
-    }
-    if (action == Option::SyncShop) {
-        std::string status;
-        wearlook::syncShopOutfit(donor, &status);
-        report(status);
-        return;
-    }
-
-    const bool undress = ((action == Option::NakedMandy && target == LookPage::Mandy) ||
-                           (action == Option::NakedVicki && target == LookPage::Vicki)) && !wearlook::undressed(donor);
-    const bool wasUndressed = wearlook::undressed(donor);
     if (!active || !undress) {
-        // Use the protagonist we checked above, even if the donor catalog marks a different body.
-        bool* const matchBody = wearlook::match();
-        const bool previous = *matchBody;
-        *matchBody = false;
+        if (!undress) wearlook::clearUndressed();
         std::string why;
-        const int result = wearlook::start(donor, 0, &why);
-        *matchBody = previous;
-        if (result != 1) {
+        if (wearlook::start(donor, 0, &why) != 1) {
             report(why.empty() ? "Could not apply this appearance" : why);
             return;
         }
@@ -887,12 +775,7 @@ void changeStoryLook(const Ped& ped, LookPage target, Option action) {
         wearlook::undress(donor, &status);
         report(status);
     } else {
-        if (expected == luciaRecord) wearlook::clearUndressed();
-        if (wasUndressed) {
-            // The clothes overlay was deliberately skipped during the naked pass.
-            wearlook::restoreSavedShopOutfit(donor);
-        }
-        report(util::fmt(tr("%s's look applied to %s"), spec.label, spec.protagonist));
+        report(util::fmt(tr("%s's look applied to %s"), tr("Mandy"), tr("Lucia")));
     }
 }
 
@@ -977,7 +860,20 @@ bool readyForFixGame(const Ped& p) {
         !jobs::busy() && !currentVehicle(p).valid();
 }
 
-void finishFixGame(const Ped& p) {
+void finishFixGame(const Ped& p, Option action) {
+    if (action == Option::RepairJason) {
+        std::string why;
+        if (wearlook::repairJasonAppearance(&why)) {
+            report("Jason's live appearance restored");
+        } else {
+            util::log("Repair Jason: %s", why.c_str());
+            if (!readyForFixGame(game::me())) {
+                menu.repairPending = action;
+                report("Fix Game queued. Resume gameplay on foot.");
+            } else report(why.empty() ? "Could not restore the original look" : why);
+        }
+        return;
+    }
     const int who = protagonistIndex(activeStoryCharacter());
     if (wantedAvailable() && who >= 0 && originalWanted[who] >= 0 &&
         originalWanted[who] <= wantedTarget(5) && changeWanted(p, originalWanted[who], false)) {
@@ -988,7 +884,7 @@ void finishFixGame(const Ped& p) {
     if (!wearlook::restoreBothLooks(&why)) {
         util::log("Fix Game: %s", why.c_str());
         if (!readyForFixGame(game::me())) {
-            menu.fixGamePending = true;
+            menu.repairPending = action;
             report("Fix Game queued. Resume gameplay on foot.");
             return;
         }
@@ -999,29 +895,34 @@ void finishFixGame(const Ped& p) {
     }
 }
 
-void fixGame(const Ped& p) {
+void fixGame(const Ped& p, Option action) {
     menu.appearanceTools = false;
-    menu.lookPage = LookPage::None;
     if (menu.page == outfitPage) menu.selected = 0;
-    menu.healthOn = menu.ammoOn = menu.focusOn = menu.staminaOn = menu.vehicleOn = false;
-    menu.wantedLock = false;
-    menu.profileLoaded = menu.fitnessLoaded = false;
-    vtrackers::cancelPending();
+    if (action == Option::FixGame) {
+        menu.healthOn = menu.ammoOn = menu.focusOn = menu.staminaOn = menu.vehicleOn = false;
+        menu.wantedLock = false;
+        menu.profileLoaded = menu.fitnessLoaded = false;
+        vtrackers::cancelPending();
+        applyHealth({});
+        applyAmmo({});
+        protectVehicle({});
+    }
     wearlook::stopLookChanges();
-    applyHealth({});
-    applyAmmo({});
-    protectVehicle({});
-
-    menu.fixGamePending = !readyForFixGame(p);
-    if (menu.fixGamePending) report("Fix Game queued. Resume gameplay on foot.");
-    else finishFixGame(p);
+    if (!readyForFixGame(p)) {
+        menu.repairPending = action;
+        report("Fix Game queued. Resume gameplay on foot.");
+    } else {
+        menu.repairPending = Option::None;
+        finishFixGame(p, action);
+    }
 }
 
 void perform(Option option, int choice, const Ped& ped) {
     switch (option) {
-    case Option::FixGame: fixGame(ped); return;
+    case Option::FixGame:
+    case Option::RepairJason: fixGame(ped, option); return;
     case Option::AppearanceTools:
-        if (menu.fixGamePending) {
+        if (menu.repairPending != Option::None) {
             report("Fix Game queued. Resume gameplay on foot.");
             return;
         }
@@ -1053,9 +954,7 @@ void perform(Option option, int choice, const Ped& ped) {
     case Option::Cash: menu.cashOn = !menu.cashOn; return;
     default: break;
     }
-    if (!menu.appearanceTools && (option == Option::WearLook || option == Option::NakedMandy ||
-        option == Option::NakedVicki || option == Option::SyncShop || option == Option::RestoreLook ||
-        option == Option::StripLucia || option == Option::DressLucia)) return;
+    if (!menu.appearanceTools && (option == Option::WearMandy || option == Option::NakedMandy)) return;
     if (!canPlay(ped)) { report("Enter free roam first"); return; }
     if (option == Option::AddWeapon) {
         switch (weapons::addFromCatalog(ped, menu.pendingWeapon)) {
@@ -1076,12 +975,9 @@ void perform(Option option, int choice, const Ped& ped) {
     case Option::Jason: setProfile(0, choice); break;
     case Option::Lucia: setProfile(1, choice); break;
     case Option::SpawnCar: summonCar(ped, cars[choice]); break;
-    case Option::WearLook:
+    case Option::WearMandy:
     case Option::NakedMandy:
-    case Option::NakedVicki:
-    case Option::SyncShop:
-    case Option::RestoreLook:
-        changeStoryLook(ped, static_cast<LookPage>(choice), option);
+        applyMandy(ped, option == Option::NakedMandy);
         break;
     case Option::WantedLevel:
     case Option::WantedLock: {
@@ -1162,8 +1058,6 @@ void perform(Option option, int choice, const Ped& ped) {
         }
         break;
     }
-    case Option::StripLucia: changeClothes(ped, true); break;
-    case Option::DressLucia: changeClothes(ped, false); break;
     default: break;
     }
 }
@@ -1181,11 +1075,8 @@ std::string rowValue(Option option) {
     case Option::Focus: return menu.focusOn ? (menu.focusLocked ? "LOCKED" : "ON") : "OFF";
     case Option::Stamina: return menu.staminaOn ? "ON" : "OFF";
     case Option::Cash: return menu.cashOn ? "ON" : "OFF";
-    case Option::OpenMandy:
-    case Option::OpenVicki:
-    case Option::OpenRaul: return "OPEN >";
+    case Option::WearMandy: return wearlook::active() ? "ON" : "OFF";
     case Option::NakedMandy: return wearlook::undressed(util::modelKey("cs_mandy")) ? "ON" : "OFF";
-    case Option::NakedVicki: return wearlook::undressed(util::modelKey("cs_vicki")) ? "ON" : "OFF";
     case Option::VehicleGod: return menu.vehicleOn ? "ON" : "OFF";
     case Option::BuckMe: return checkingLabels[menu.checkingTier];
     case Option::WantedLevel: return util::fmt(tr("%d stars"), menu.wanted);
@@ -1286,11 +1177,7 @@ void drawMenu(float scale) {
     rect(keyX, 0.024f, 0.051f, 0.031f, 0x3F2B51FF);
     label("F8", keyX + 0.0255f, 0.031f, 0.016f, cyan, 1);
 
-    if (menu.lookPage != LookPage::None) {
-        rect(inset, 0.096f, inner, 0.074f, 0x342545FF);
-        rect(inset, 0.167f, inner, 0.003f, pink);
-        label(page.label, menu.persian ? width - 0.028f : 0.028f, 0.121f, 0.023f, white, menu.persian ? 2 : 0);
-    } else for (int tab = 0; tab < pageCount; ++tab) {
+    for (int tab = 0; tab < pageCount; ++tab) {
         constexpr int perRow = 4;
         constexpr float gap = 0.008f;
         constexpr float tabWidth = (inner - (perRow - 1) * gap) / perRow;
@@ -1362,7 +1249,6 @@ void drawMenu(float scale) {
         if (menu.page == 1 || menu.page == 5 || page.rows[menu.selected].id == Option::SpawnCar)
             hint = "TAB  Category     LEFT / RIGHT  Adjust     ENTER  Apply";
         if (page.rows[menu.selected].id == Option::BuckMe) hint = "LEFT / RIGHT  Checking limit     ENTER  Fill     TAB  Category";
-        if (menu.lookPage != LookPage::None) hint = "UP / DOWN  Select     ENTER  Apply     ESC  Back";
     }
     fitLabel(hint, menu.persian ? width - 0.021f : 0.021f, footer + 0.010f, width - 0.042f, 0.013f, muted, menu.persian ? 2 : 0);
     label("L  فارسی / English", width - 0.021f, footer + 0.035f, 0.013f, muted, 2);
@@ -1388,8 +1274,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.7: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.7: F8");
+    util::log("Vodka Trainer 0.10.8: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.8: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
@@ -1473,17 +1359,18 @@ void workerScript() {
             menu.busy = false;
         }
         const auto now = GetTickCount64();
-        if (menu.fixGamePending && now >= recoveryCheck) {
+        if (menu.repairPending != Option::None && now >= recoveryCheck) {
             recoveryCheck = now + 250;
             const Ped ped = game::me();
             if (!readyForFixGame(ped) || recoveryPed != ped) {
                 recoveryPed = ped;
                 fixReadySince = now;
             } else if (now >= fixReadySince + 1250) {
-                menu.fixGamePending = false;
+                const auto repair = menu.repairPending;
+                menu.repairPending = Option::None;
                 recoveryPed = {};
                 menu.busy = true;
-                finishFixGame(ped);
+                finishFixGame(ped, repair);
                 menu.busy = false;
             }
         }

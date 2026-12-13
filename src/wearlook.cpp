@@ -64,12 +64,9 @@ bool g_applying = false;
 uint64_t g_undressedLook = 0;
 double g_nextStrip = 0.0;
 int g_stripFailures = 0;
-std::vector<uint32_t> g_mandyShopItems, g_vickiShopItems;
-std::vector<uint32_t>* shopItemsFor(uint64_t model) {
-    static const uint64_t mandy = util::modelKey("cs_mandy"), vicki = util::modelKey("cs_vicki");
-    if (model == mandy) return &g_mandyShopItems;
-    if (model == vicki) return &g_vickiShopItems;
-    return nullptr;
+uint64_t mandyKey() {
+    static const uint64_t key = util::modelKey("cs_mandy");
+    return key;
 }
 
 // The way back, per lead (0 Lucia, 1 Jason): see the file's notes.
@@ -140,8 +137,6 @@ void load() {
             if (const uint32_t i = uint32_t(strtoul(util::trim(x).c_str(), nullptr, 16))) v.push_back(i);
         return v;
     };
-    g_mandyShopItems = items("mandy_shop_items");
-    g_vickiShopItems = items("vicki_shop_items");
     for (int w = 0; w < 2; ++w) {
         const std::string k = w ? "jason" : "lucia";
         // A lead with a look saved (on or off) has worn one: files from before the guard count.
@@ -184,8 +179,6 @@ void save() {
         for (uint32_t i : v) out += (out.empty() ? "" : ",") + util::fmt("%08X", i);
         return out;
     };
-    ini.set("mandy_shop_items", list(g_mandyShopItems));
-    ini.set("vicki_shop_items", list(g_vickiShopItems));
     for (int w = 0; w < 2; ++w) {
         const std::string k = w ? "jason" : "lucia";
         ini.seti(k + "_guard", g_back[w].guard ? 1 : 0);
@@ -245,7 +238,7 @@ char bodyOf(uint64_t model) {
 }
 namespace {
 // Which lead a body's look fits: 0 Lucia, 1 Jason, -1 either / not known (a child, a model not in the data).
-int leadFor(char body) { return body == 'f' || body == 'F' ? 0 : body == 'm' || body == 'M' || body == 'b' ? 1 : -1; }
+
 
 // Worker fiber: remember the parts that say whose look it is: the head, body and hair pieces the dressing brought that
 // weren't on before (clothes aren't among them, so taking clothes off isn't "the game put its look back"). Collected over
@@ -286,7 +279,7 @@ bool showing(int w, const Ped& p) {
     return present * 2 > g_expect[w].size();
 }
 bool mayStripLook(int w, const Ped& ped, uint64_t model) {
-    return w == 0 && shopItemsFor(model) && g_st[w].on && g_st[w].model == model &&
+    return w == 0 && model == mandyKey() && g_st[w].on && g_st[w].model == model &&
            game::me() == ped && showing(w, ped);
 }
 
@@ -640,7 +633,9 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
 }
 
 // Worker fiber: put character w's look on p. quiet: the watcher's put-backs (logged, not announced).
-bool apply(int w, const Ped& p, bool quiet, bool overlay = true) {
+bool apply(int w, const Ped& p, bool quiet) {
+    if (w != 0 || !g_st[0].on || g_st[0].model != mandyKey() || who(p) != 0 || game::me() != p)
+        return false;
     g_applying = true;
     std::string why;
     const State st = g_st[w];
@@ -670,17 +665,6 @@ bool apply(int w, const Ped& p, bool quiet, bool overlay = true) {
         g_back[w].paused = false;
         save();
         g_watching[w] = true;
-        if (overlay && w == 0 && g_undressedLook != st.model) {
-            const auto* items = shopItemsFor(st.model);
-            if (items && !items->empty()) {
-                const auto applied = wardrobe::applyShopOutfit(p, *items);
-                util::log("Shop outfit restored: %zu / %zu pieces", applied, items->size());
-                if (!applied && !metaped::stableAppearance(p, g_integrity[w])) {
-                    std::string fallback;
-                    looks::wearFrom(p, st.model, st.look, &fallback);
-                }
-            }
-        }
         g_applying = false;
         util::log("wear look: %s in %s's look %d (%zu head/body/hair pieces kept watch on)%s", whoName(w), modelLabel(st.model).c_str(), st.look,
                   g_expect[w].size(), quiet ? ", put back" : "");
@@ -741,52 +725,6 @@ bool undress(uint64_t model, std::string* status) {
     *status = left ? util::fmt("Removed %zu clothing groups; %zu stayed on", result.removed.size(), left)
                    : "Clothing and accessories removed";
     return true;
-}
-
-bool syncShopOutfit(uint64_t model, std::string* status) {
-    load();
-    const Ped p = game::me();
-    const int w = who(p);
-    auto* saved = shopItemsFor(model);
-    if (!saved || w != 0 || !g_st[w].on || g_st[w].model != model) {
-        *status = "Apply this look to Lucia first";
-        return false;
-    }
-
-    auto items = wardrobe::shopOutfitItems();
-    if (items.empty()) {
-        *status = "Equip a shop outfit or individual pieces as Lucia first";
-        return false;
-    }
-    if (!showing(w, p) && !apply(w, p, false, false)) {
-        *status = "Could not restore the appearance before fitting the outfit";
-        return false;
-    }
-
-    const unsigned integrity = metaped::appearanceMask(p);
-    std::vector<uint32_t> fitted;
-    const size_t applied = wardrobe::applyShopOutfit(p, items, &fitted);
-    if (game::me() != p || !applied) {
-        if (game::me() == p && !metaped::stableAppearance(p, integrity)) apply(w, p, true, false);
-        *status = "Couldn't verify any compatible clothing on this look";
-        return false;
-    }
-
-    *saved = std::move(fitted);
-    clearUndressed();
-    save();
-    *status = util::fmt("Shop outfit: %zu / %zu pieces fitted", applied, items.size());
-    return true;
-}
-
-void restoreSavedShopOutfit(uint64_t model) {
-    load();
-    const Ped p = game::me();
-    const int w = who(p);
-    const auto* items = shopItemsFor(model);
-    if (w == 0 && g_st[w].on && g_st[w].model == model && items && !items->empty()) {
-        wardrobe::applyShopOutfit(p, *items);
-    }
 }
 
 void stopLookChanges() {
@@ -1168,79 +1106,55 @@ bool restoreBothLooks(std::string* why) {
     return currentOk && otherOk;
 }
 
-// Wear look `index` of `model` (worker fiber). Called with you as anyone: a model you became is left first (you go back
-// to your story character, then wear the look). False: the model has no look to wear, or it's not a person (the caller
-// then becomes the model instead, and says why).
+bool repairJasonAppearance(std::string* why) {
+    if (who(game::me()) != 1) {
+        if (why) *why = "Play as Jason first";
+        return false;
+    }
+    return restoreAppearance(1, why, RestoreMode::FullReset);
+}
+
+// Apply Mandy to the active Lucia. The worker never changes story control.
 int start(uint64_t model, int index, std::string* why) {
     load();
-    if (game::transformed() && !game::restoreOriginal()) { if (why) *why = i18n::tr("couldn't go back to your story character first"); return 0; }
-    Ped me = game::me();
-    int w = who(me);
-    if (w < 0) { if (why) *why = i18n::tr("you aren't Jason or Lucia right now"); return 0; }
+    const Ped me = game::me();
+    constexpr int w = 0;
+    if (model != mandyKey() || who(me) != w || game::transformed()) {
+        if (why) *why = "Mandy is available while playing as Lucia";
+        return -1;
+    }
     if (g_back[w].recoveryPending || !metaped::renderableStoryAppearance(me)) {
         if (why) *why = "Restore the story body before applying another look";
         return 0;
     }
-    std::string lw;
-    const int n = looks::countOf(me, model, &lw);
-    if (n <= 0) { if (why) *why = n < 0 ? lw : i18n::tr("it has no look of its own in the game's outfit data"); return 0; }
-
-    // Match Body: the lead whose body the look was made for wears it.
-    const char body = bodyOf(model);
-    const int fits = leadFor(body);
-    bool switched = false;
-    if (g_match && fits >= 0 && fits != w) {
-        std::string sw;
-        if (!game::switchLead(fits == 1, &sw)) {
-            util::notify(i18n::tr("%s's look is made for %s's body, and Kerosene couldn't switch you to %s: %s. Try again on foot "
-                                  "in free roam, or turn Match Body off (Model Changer > Wear Their Look) to wear it as %s").c_str(),
-                         modelLabel(model).c_str(), whoName(fits), whoName(fits), sw.c_str(), whoName(w));
-            return -1;
-        }
-        switched = true;
-        me = game::me();
-        w = who(me);
-        if (w != fits) { util::notify("%s", i18n::tr("The character switch didn't finish: pick the character again").c_str()); return -1; }
+    std::string reason;
+    const int count = looks::countOf(me, model, &reason);
+    if (count <= 0) {
+        if (why) *why = count < 0 ? reason : "Mandy's look could not be loaded";
+        return 0;
     }
 
-    // What they wear now, before their first look: Restore puts exactly this back. Not taken while a look (or a piece of
-    // the last one) is on them: a second look keeps the snapshot of the first.
-    if (!g_st[w].on && !g_back[w].recoveryPending) {
-        std::vector<metaped::Worn> now, left;
-        if (piecesOn(me, &now) && (g_back[w].donor.empty() || leftOver(w, me, &left, true) == 0)) {
-            g_back[w].before = now;
+    if (!g_st[w].on) {
+        std::vector<metaped::Worn> current, donorPieces;
+        if (piecesOn(me, &current) && (g_back[w].donor.empty() || leftOver(w, me, &donorPieces, true) == 0)) {
+            g_back[w].before = current;
             g_back[w].restored = false;
-            g_back[w].chosen.clear();  // `before` holds what's theirs now
-            util::log("way back: %s before the look: %s", whoName(w), named(now).c_str());
+            g_back[w].chosen.clear();
+            util::log("way back: %s before the look: %s", whoName(w), named(current).c_str());
         }
     }
     const State before = g_st[w];
-    g_st[w] = {model, std::max(0, std::min(index, n - 1)), true};
-    save();  // Keep the clean reference even if applying the donor interrupts this session.
+    g_st[w] = {model, std::clamp(index, 0, count - 1), true};
+    save();
     g_paused[w] = false;
     g_winCount = 0;
     if (!apply(w, me, false)) {
         if (g_st[w].on) g_st[w] = before;
         save();
-        if (switched) {  // you're the other lead now: say so, and don't become the model instead
-            util::notify(i18n::tr("You're %s now, but the game didn't put %s's look on: try again").c_str(), whoName(w), modelLabel(model).c_str());
-            return -1;
-        }
-        if (why) *why = i18n::tr("the game didn't put the look on");
+        if (why) *why = "Mandy's look could not be loaded";
         return 0;
     }
     save();
-    if (switched) util::notify(i18n::tr("Switched to %s: %s's look is made for %s's body").c_str(), whoName(w), modelLabel(model).c_str(), whoName(w));
-    util::notify(i18n::tr("%s now looks like %s (look %d). Still %s to the game: missions, phone, shops and money work. Revert: Model Changer > Wear Their Look").c_str(),
-                 whoName(w), modelLabel(model).c_str(), g_st[w].look, whoName(w));
-    if (body == 'k' || body == 'i')
-        util::notify(i18n::tr("%s's look is made for a child's body: on %s it can look stretched").c_str(), modelLabel(model).c_str(), whoName(w));
-    else if (body == 'M' || body == 'F' || body == 'b')
-        util::notify(i18n::tr("%s's look is made for a bigger body: on %s some of it can look off").c_str(), modelLabel(model).c_str(), whoName(w));
-    else if (fits >= 0 && fits != w)
-        util::notify(i18n::tr("Match Body is off: %s's look is made for %s's body, so on %s it can look stretched").c_str(),
-                     modelLabel(model).c_str(), whoName(fits), whoName(w));
-    ui::refresh();
     return 1;
 }
 
@@ -1431,5 +1345,5 @@ void again() {
 }
 
 // The simulator: forget what was loaded (a new session).
-void testReset() { clearUndressed(); g_mandyShopItems.clear(); g_vickiShopItems.clear(); for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; g_startupRecovery[0] = g_startupRecovery[1] = false; }
+void testReset() { clearUndressed(); for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; g_startupRecovery[0] = g_startupRecovery[1] = false; }
 }  // namespace wearlook

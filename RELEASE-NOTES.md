@@ -1,3 +1,13 @@
+## 0.10.8
+
+- Mandy and Naked Mandy are the only appearance changes in the trainer. They are manual options for Lucia. The trainer starts with appearance changes disabled.
+- Fix Game now has a focused action to restore Jason's body and outfit in the current game without resetting cash, BuckMe, mission progress, or profile stats. An already damaged save may still need a separate repair.
+
+## ۰٫۱۰٫۸
+
+- مندی و برداشتن لباس مندی تنها گزینه‌های تغییر ظاهر هستند و با فرمان دستی روی لوسیا اعمال می‌شوند. تغییر ظاهر در شروع بازی خاموش است.
+- بخش ترمیم بازی گزینه‌ای برای بازگرداندن بدن و لباس جیسون در بازی دارد. این گزینه پول نقد، باک‌می، پیشرفت مأموریت و آمار پروفایل را تغییر نمی‌دهد. سیوی که از قبل آسیب دیده ممکن است به تعمیر جداگانه نیاز داشته باشد.
+
 ## 0.10.7
 
 - Character Appearance Tools starts off each game session. Turn it on from Outfit to access manual character and outfit changes.
