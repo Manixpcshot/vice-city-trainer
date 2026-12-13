@@ -1,3 +1,15 @@
+## 0.10.1
+
+- Fix Game keeps separate, retryable appearance recovery for Lucia and Jason, including after both donor looks have been disabled.
+- For the active character, recovery verifies the original head and restores saved clothing and hair. An explicit recovery can request one rebuild if dressing in place cannot recover the head.
+- The other character's recovery stays queued and tries dressing in place after a normal character switch. Cash and BuckMe balances are preserved.
+
+## ۰٫۱۰٫۱
+
+- ترمیم ظاهر لوسیا و جیسون جداگانه ثبت می‌شود و بعد از خاموش شدن هر دو ظاهر جایگزین هم قابل تکرار است.
+- ترمیم، چهره و ظاهر ثبت‌شدهٔ شخصیت فعلی را بررسی می‌کند. اگر بازگرداندن ظاهر درجا نتیجه ندهد، ترمیم دستی می‌تواند یک بار شخصیت را بازسازی کند.
+- ترمیم شخصیت دیگر بعد از جابه‌جایی عادی بازی انجام می‌شود. پول نقد و موجودی باک‌می حفظ می‌شوند.
+
 ## 0.10.0
 
 - The portable setup includes Microsoft's signed, full x64 WebView2 installer for offline first launch.

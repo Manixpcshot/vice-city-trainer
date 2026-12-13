@@ -346,9 +346,12 @@ bool undressed(uint64_t model);
 void clearUndressed();
 bool undress(uint64_t model, std::string* status);
 void stopLookChanges();
+bool recoveryQueued();
+bool recoveryCurrent();
+void rememberCurrentAppearance();
 bool restoreWardrobeInPlace(std::string* why);
 bool syncShopOutfit(uint64_t model, std::string* status);
-bool restoreCurrentLook();
+bool restoreCurrentLook(std::string* why);
 void restoreSavedShopOutfit(uint64_t model);
 bool* match();                                        // Match Body: a woman's look on Lucia, a man's on Jason (switching first)
 char bodyOf(uint64_t model);                          // the model's body: m, f, M / F (XXL), b (bodybuilder), k, i (child); 0 unknown

@@ -84,6 +84,7 @@ struct Back {
     std::vector<metaped::Worn> before;  // every piece on them just before their first look went on: what Restore puts back exactly,
                                         // and pieces that are always theirs (a piece the look shares with them is never taken off)
     bool restored = false;              // Restore has put them back in `before` once: from then on it's them as last seen clean
+    bool recoveryPending = false;       // Keep retryable even after the donor toggle has been switched off.
     std::vector<uint32_t> wardrobe;   // what their wardrobe says they wear (read again every few seconds)
     double wardrobeAt = -1e9;
     int bad = 0;                      // samples in a row with a piece of the look on them
@@ -150,6 +151,8 @@ void load() {
         g_back[w].base = items(k + "_base");
         g_back[w].before = pieces(k + "_before");
         g_back[w].restored = ini.geti(k + "_restored", 0) != 0;
+        g_back[w].recoveryPending = ini.geti(k + "_recovery_pending",
+            g_st[w].model && !g_back[w].restored && !g_st[w].on ? 1 : 0) != 0;
         g_back[w].self = pieces(k + "_self");
         g_back[w].chosen = items(k + "_chosen");
     }
@@ -188,6 +191,7 @@ void save() {
         ini.set(k + "_base", list(g_back[w].base));
         ini.set(k + "_before", snapList(g_back[w].before));
         ini.seti(k + "_restored", g_back[w].restored ? 1 : 0);
+        ini.seti(k + "_recovery_pending", g_back[w].recoveryPending ? 1 : 0);
         ini.set(k + "_self", snapList(g_back[w].self));
         ini.set(k + "_chosen", list(g_back[w].chosen));
     }
@@ -196,8 +200,10 @@ void save() {
 // 1 Jason, 0 Lucia, -1 neither (a model you became, an NPC you play as).
 int who(const Ped& p) {
     if (!game::exists(p)) return -1;
-    for (uint32_t h : {kLucia, kJason})
-        if (PERSCHAR::_GET_PERSCHAR_PED_INDEX(PERSCHAR::VI_GET_PERSISTENT_CHARACTER(h)) == p) return h == kJason ? 1 : 0;
+    for (uint32_t h : {kLucia, kJason}) {
+        const Entity story = PERSCHAR::VI_GET_PERSISTENT_CHARACTER(h);
+        if (story.valid() && PERSCHAR::_GET_PERSCHAR_PED_INDEX(story) == p) return h == kJason ? 1 : 0;
+    }
     if (game::nativeOk(0xC2AFEF69CD5E1C47ull) && game::nativeOk(0xE14D40F7F7B2B95Dull)) {
         const Entity record = PERSCHAR::_GET_PERSCHAR_INDEX_FROM_PED_INDEX(p);
         if (record.valid()) {
@@ -463,15 +469,17 @@ bool diffBefore(const std::vector<metaped::Worn>& want, const Ped& p, Diff* d) {
 // still differs; *d says what's left.
 bool exact(int w, const std::vector<metaped::Worn>& want, const Ped& p, Diff* d) {
     std::vector<uint32_t> tried;  // a piece that didn't go on isn't tried again (each try waits for its files)
+    const auto stillHere = [&] {
+        return game::me() == p && who(p) == w && !STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS();
+    };
     for (int pass = 1; pass <= 3; ++pass) {
-        if (!diffBefore(want, p, d)) return false;
+        if (!stillHere() || !diffBefore(want, p, d)) return false;
         d->missing.erase(std::remove_if(d->missing.begin(), d->missing.end(),
                                         [&tried](const metaped::Worn& x) { return std::find(tried.begin(), tried.end(), x.item) != tried.end(); }),
                          d->missing.end());
         if (d->extra.empty() && d->missing.empty()) break;
         util::log("way back: %s against what they wore (pass %d): off %s; back on %s", whoName(w), pass,
                   named(d->extra).c_str(), named(d->missing).c_str());
-        for (const metaped::Worn& x : d->extra) metaped::removeItem(p, x.item, nullptr);
         for (const metaped::Worn& x : d->missing) {
             tried.push_back(x.item);
             metaped::PieceKey k = x.key;
@@ -480,15 +488,25 @@ bool exact(int w, const std::vector<metaped::Worn>& want, const Ped& p, Diff* d)
                 continue;
             }
             for (int i = 0; i < 40 && metaped::pieceLoaded(k) == 0; ++i) {
+                if (!stillHere()) return false;
                 if (i % 10 == 0) metaped::requestPiece(k, nullptr);
                 WAIT(50);
             }
+            if (!stillHere()) return false;
             if (!metaped::wearPiece(p, k)) util::log("way back: %s:%08X didn't go back on", metaped::name(x.cat).c_str(), x.item);
         }
         WAIT(300);
+        if (!stillHere() || !diffBefore(want, p, d)) return false;
+        if (d->missing.empty()) {
+            for (const metaped::Worn& x : d->extra) {
+                if (!stillHere()) return false;
+                metaped::removeItem(p, x.item, nullptr);
+            }
+            if (!d->extra.empty()) WAIT(300);
+        }
     }
     // Only clothing, accessories and hair count against the result: a body piece differing is d->body (a fresh build's job)
-    if (!diffBefore(want, p, d)) return false;
+    if (!stillHere() || !diffBefore(want, p, d)) return false;
     d->missing.erase(std::remove_if(d->missing.begin(), d->missing.end(),
                                     [](const metaped::Worn& x) { return !(metaped::listable(x.cat) || metaped::hair(x.cat)); }),
                      d->missing.end());
@@ -763,6 +781,7 @@ void stopLookChanges() {
     load();
     clearUndressed();
     for (int w = 0; w < 2; ++w) {
+        g_back[w].recoveryPending |= g_st[w].on;
         g_st[w].on = false;
         g_paused[w] = false;
         g_watching[w] = false;
@@ -774,61 +793,109 @@ void stopLookChanges() {
     save();
 }
 
-bool restoreWardrobeInPlace(std::string* why) {
+bool recoveryQueued() {
+    load();
+    return g_back[0].recoveryPending || g_back[1].recoveryPending;
+}
+
+bool recoveryCurrent() {
+    if (!recoveryQueued()) return false;
+    const int w = who(game::me());
+    return w >= 0 && g_back[w].recoveryPending && !g_st[w].on;
+}
+
+void rememberCurrentAppearance() {
     load();
     const Ped p = game::me();
     const int w = who(p);
-    if (w < 0 || !game::exists(p)) {
-        if (why) *why = "No story character is ready to restore";
-        return false;
-    }
+    if (w < 0 || g_back[w].recoveryPending) return;
+    auto& back = g_back[w];
+    if (!g_st[w].on && piecesOn(p, &back.before)) back.restored = false;
+    back.recoveryPending = true;
+    save();
+}
 
-    // One dress request on the current ped. Do not spawn a stand-in or rebuild the protagonist.
-    const auto& original = !g_back[w].before.empty() ? g_back[w].before : g_back[w].self;
+bool restoreAppearance(std::string* why, bool rebuild) {
+    load();
+    Ped p = game::me();
+    const int w = who(p);
+    auto fail = [&](const char* reason) { if (why) *why = reason; return false; };
+    if (w < 0) return fail("No story character is ready to restore");
+    Back& back = g_back[w];
+    const auto original = back.restored ? std::vector<metaped::Worn>{}
+        : !back.before.empty() ? back.before : back.self;
+    const auto identity = back.restored ? back.self : original;
+    back.recoveryPending = true;
+    save();
+    const auto ready = [&] {
+        return game::me() == p && who(p) == w && !game::npcSwitchBlocked() && CAM::IS_SCREEN_FADED_IN();
+    };
+    if (!ready()) return fail("Enter free roam on foot to restore the appearance");
     std::vector<uint32_t> categories;
     for (const auto& piece : original) categories.push_back(piece.cat);
-    const unsigned baseline = metaped::appearanceMask(categories);
-    const unsigned required = baseline | metaped::Head | (w == 0 ? metaped::Hair : 0u);
-    {
-        struct WardrobeGuard {
-            WardrobeGuard() { wardrobe::recordHeld(false); }
-            ~WardrobeGuard() { wardrobe::recordHeld(true); }
-        } guard;
-        wardrobe::clearHeldOutfit();
-        if (!metaped::dress(p, {}, why)) return false;
-        // The build runs asynchronously. A full-looking first frame can still be the donor.
-        WAIT(800);
-        if (!metaped::stableAppearance(p, required)) {
-            if (why) *why = "The original wardrobe could not be verified; reload a checkpoint";
-            return false;
-        }
-    }
+    const unsigned bareMinimum = metaped::Head | (w == 0 && original.empty() ? metaped::Hair : 0u);
+    const unsigned required = metaped::appearanceMask(categories) | bareMinimum;
     const auto isHead = [](const metaped::Worn& piece) {
         return metaped::appearanceMask(std::vector<uint32_t>{piece.cat}) & metaped::Head;
     };
-    if (std::any_of(original.begin(), original.end(), isHead)) {
-        std::vector<metaped::Worn> restored;
-        const bool sameHead = piecesOn(p, &restored) &&
-            std::any_of(original.begin(), original.end(), [&](const metaped::Worn& expected) {
-                return isHead(expected) && std::any_of(restored.begin(), restored.end(), [&](const metaped::Worn& actual) {
-                    return isHead(actual) && actual.item == expected.item;
-                });
-            });
-        if (!sameHead) {
-            if (why) *why = "The original head was not confirmed; reload a checkpoint";
-            return false;
+    const auto visible = [&] {
+        std::vector<metaped::Worn> on;
+        if (!ready() || !piecesOn(p, &on)) return false;
+        for (const auto& expected : identity) {
+            if (!isHead(expected)) continue;
+            if (std::none_of(on.begin(), on.end(), [&](const metaped::Worn& actual) {
+                return actual.cat == expected.cat && actual.item == expected.item;
+            })) return false;
         }
+        return true;
+    };
+    struct WardrobeGuard {
+        WardrobeGuard() { wardrobe::recordHeld(false); }
+        ~WardrobeGuard() { wardrobe::recordHeld(true); }
+    } guard;
+    const auto dress = [&] {
+        if (!ready()) return false;
+        wardrobe::clearHeldOutfit();
+        if (!metaped::dress(p, {}, why)) return false;
+        WAIT(800);
+        return metaped::stableAppearance(p, bareMinimum) && visible();
+    };
+    if (!dress()) {
+        if (!rebuild || !ready()) return fail("The original head or hair did not return");
+        const uint32_t lead = w == 1 ? kJason : kLucia;
+        util::log("Appearance recovery: rebuilding %s once after in-place dressing did not restore the head", whoName(w));
+        wardrobe::clearHeldOutfit();
+        if (!game::rebuildStoryCharacter(lead)) return fail("The game did not rebuild the story character");
+        p = game::me();
+        if (!dress() && (!ready() || !metaped::stableAppearance(p, bareMinimum) || !visible()))
+            return fail("The original head or hair did not return after rebuilding");
     }
-    g_back[w].restored = true;
+    if (!original.empty()) {
+        Diff diff;
+        if (!exact(w, original, p, &diff))
+            return fail("Some pieces of the original outfit could not be restored");
+    }
+    if (!metaped::stableAppearance(p, required) || !visible())
+        return fail("The original appearance could not be verified");
+    back.recoveryPending = false;
+    back.restored = true;
+    piecesOn(p, &back.self);
+    if (why) why->clear();
     save();
     return true;
 }
 
-bool restoreCurrentLook() {
+bool restoreWardrobeInPlace(std::string* why) { return restoreAppearance(why, false); }
+
+bool restoreCurrentLook(std::string* why) {
     load();
     const int w = who(game::me());
-    if (w < 0 || !g_st[w].on) return false;
+    if (w < 0) {
+        if (why) *why = "No story character is ready to restore";
+        return false;
+    }
     if (w == 0) clearUndressed();
+    g_back[w].recoveryPending = true;
     g_st[w].on = false;
     g_paused[w] = false;
     g_watching[w] = false;
@@ -836,10 +903,7 @@ bool restoreCurrentLook() {
     g_back[w].guard = false;
     g_integrity[w] = 0;
     save();
-    std::string why;
-    const bool restored = restoreWardrobeInPlace(&why);
-    if (!restored) util::log("In-place look restore: %s", why.c_str());
-    return restored;
+    return restoreAppearance(why, true);
 }
 
 // Wear look `index` of `model` (worker fiber). Called with you as anyone: a model you became is left first (you go back
@@ -875,7 +939,7 @@ int start(uint64_t model, int index, std::string* why) {
 
     // What they wear now, before their first look: Restore puts exactly this back. Not taken while a look (or a piece of
     // the last one) is on them: a second look keeps the snapshot of the first.
-    if (!g_st[w].on) {
+    if (!g_st[w].on && !g_back[w].recoveryPending) {
         std::vector<metaped::Worn> now, left;
         if (piecesOn(me, &now) && (g_back[w].donor.empty() || leftOver(w, me, &left, true) == 0)) {
             g_back[w].before = now;

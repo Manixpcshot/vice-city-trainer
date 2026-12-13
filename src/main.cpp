@@ -619,6 +619,7 @@ void changeClothes(const Ped& ped, bool strip) {
     }
     std::string why;
     if (strip) {
+        wearlook::rememberCurrentAppearance();
         const auto result = metaped::strip(ped, true);
         if (!result.ok || !result.baseKept) {
             util::log("Vodka Trainer: Lucia outfit: %s", result.why.c_str());
@@ -626,11 +627,11 @@ void changeClothes(const Ped& ped, bool strip) {
         } else {
             report(result.returned.empty() && result.leftOn.empty() ? "Lucia's clothes removed" : "Some clothing stayed on");
         }
-    } else if (metaped::dress(ped, {}, &why)) {
-        report("Lucia's wardrobe outfit requested");
+    } else if (wearlook::restoreCurrentLook(&why)) {
+        report(util::fmt(tr("Restored %s's look"), tr("Lucia")));
     } else {
         util::log("Vodka Trainer: restore Lucia outfit: %s", why.c_str());
-        report("Could not restore the wardrobe outfit");
+        report(why.empty() ? "Could not restore the wardrobe outfit" : why);
     }
 }
 
@@ -768,9 +769,12 @@ void changeStoryLook(const Ped& ped, LookPage target, Option action) {
     const auto donor = util::modelKey(spec.model);
     const bool active = wearlook::active() && wearlook::model() == donor;
     if (action == Option::RestoreLook) {
-        if (!active) { report("This character look is not active"); return; }
-        report(wearlook::restoreCurrentLook() ? util::fmt(tr("Restored %s's look"), spec.protagonist)
-                                             : "Could not restore the original look");
+        std::string why;
+        if (wearlook::restoreCurrentLook(&why)) report(util::fmt(tr("Restored %s's look"), tr(spec.protagonist)));
+        else {
+            util::log("Restore %s: %s", spec.protagonist, why.c_str());
+            report(why.empty() ? "Could not restore the original look" : why);
+        }
         return;
     }
     if (action == Option::SyncShop) {
@@ -918,9 +922,11 @@ void fixGame(const Ped& p) {
     }
 
     std::string why;
-    if (!wearlook::restoreWardrobeInPlace(&why)) {
+    if (!wearlook::restoreCurrentLook(&why)) {
         util::log("Fix Game: %s", why.c_str());
-        report("Look changes stopped. Outfit restore not confirmed; try reloading a checkpoint.");
+        report(why.empty() ? "Could not restore the original look" : why);
+    } else if (wearlook::recoveryQueued()) {
+        report("Current look restored. Switch characters to finish recovery.");
     } else {
         report(stats ? "Appearance restored. Trainer effects disabled; money kept."
                      : "Appearance restored. Some previous stats could not be verified.");
@@ -1270,8 +1276,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.0: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.0: F8");
+    util::log("Vodka Trainer 0.10.1: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.1: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
@@ -1342,6 +1348,8 @@ void interfaceScript() {
 
 void workerScript() {
     ULONGLONG nextCash = 0;
+    ULONGLONG recoveryCheck = 0, recoverySince = 0;
+    Ped recoveryPed, attemptedRecovery;
     for (;;) {
         WAIT(0);
         if (!menu.supported) continue;
@@ -1354,6 +1362,26 @@ void workerScript() {
             menu.busy = false;
         }
         const auto now = GetTickCount64();
+        if (now >= recoveryCheck && wearlook::recoveryQueued()) {
+            recoveryCheck = now + 250;
+            const Ped ped = game::me();
+            if (!canPlay(ped) || !wearlook::recoveryCurrent()) {
+                recoveryPed = attemptedRecovery = {};
+            } else if (recoveryPed != ped || jobs::busy() || currentVehicle(ped).valid()) {
+                recoveryPed = ped;
+                recoverySince = now;
+            } else if (attemptedRecovery != ped && now >= recoverySince + 1250) {
+                attemptedRecovery = ped;
+                menu.busy = true;
+                std::string why;
+                if (wearlook::restoreWardrobeInPlace(&why)) report("Queued appearance restored");
+                else {
+                    util::log("Queued appearance recovery: %s", why.c_str());
+                    report("Use Fix Game to finish restoring this character.");
+                }
+                menu.busy = false;
+            }
+        }
         if (!menu.cashOn || now < nextCash) continue;
         nextCash = now + 2000;
         const Ped ped = game::me();
