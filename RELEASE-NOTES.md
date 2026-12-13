@@ -1,3 +1,15 @@
+## 0.10.2
+
+- Fix Game restores Jason and Lucia directly from their separate story records in one operation. An affected inactive character can be restored while you stay in control of the current protagonist.
+- Cash and BuckMe balances are preserved.
+- The standard setup includes the small WebView2 bootstrapper. The separate Setup-Offline download includes the full runtime for offline first launch.
+
+## ۰٫۱۰٫۲
+
+- ترمیم بازی در یک فرمان، ظاهر جیسون و لوسیا را جداگانه از سوابق داستانی‌شان بازمی‌گرداند. برای ترمیم شخصیت دیگر لازم نیست کنترل را عوض کنی.
+- پول نقد و موجودی باک‌می حفظ می‌شوند.
+- ستاپ معمولی راه‌انداز کوچک WebView2 را دارد. فایل جداگانهٔ Setup-Offline شامل بستهٔ کامل WebView2 برای اولین اجرای آفلاین است.
+
 ## 0.10.1
 
 - Fix Game keeps separate, retryable appearance recovery for Lucia and Jason, including after both donor looks have been disabled.

@@ -1,10 +1,33 @@
-param([string]$Output = (Join-Path $PSScriptRoot '../dist'), [string]$RuntimeZip, [string]$WebViewInstaller, [switch]$SkipTrainerBuild)
+param([string]$Output = (Join-Path $PSScriptRoot '../dist'), [string]$RuntimeZip, [string]$WebViewInstaller, [string]$WebViewBootstrapper, [switch]$SkipTrainerBuild)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $version = (Get-Content (Join-Path $root 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid VERSION' }
 $outputPath = [IO.Path]::GetFullPath($Output)
 New-Item -ItemType Directory -Force $outputPath | Out-Null
+
+function Get-SignedMicrosoftFile([string]$Path, [long]$Min, [long]$Max) {
+    $file = Get-Item -LiteralPath $Path
+    $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+    if ($signature.Status -ne 'Valid' -or
+        $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Microsoft Corporation' -or
+        $file.Length -lt $Min -or $file.Length -gt $Max) {
+        throw "Expected a signed Microsoft WebView2 installer at $Path"
+    }
+    return $file
+}
+
+function Add-WebViewBundle([string]$SetupPath, [IO.FileInfo]$RuntimeFile, [byte]$Mode) {
+    $source = [IO.File]::OpenRead($RuntimeFile.FullName)
+    try {
+        $destination = [IO.File]::Open($SetupPath, [IO.FileMode]::Append, [IO.FileAccess]::Write)
+        try {
+            $source.CopyTo($destination)
+            $destination.Write([BitConverter]::GetBytes([uint64]$source.Length))
+            $destination.Write([byte[]](86, 67, 84, 87, 86, 50, 1, $Mode))
+        } finally { $destination.Dispose() }
+    } finally { $source.Dispose() }
+}
 if (-not $SkipTrainerBuild) {
     Push-Location $root
     try {
@@ -46,44 +69,42 @@ try {
         Set-Content -LiteralPath "$payload.sha256" -Encoding ascii
 
     $setup = Join-Path $outputPath "ViceCityTrainer-Setup-$version.exe"
+    $offlineSetup = Join-Path $outputPath "ViceCityTrainer-Setup-Offline-$version.exe"
     if (-not $WebViewInstaller) {
         $WebViewInstaller = Join-Path $work 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
         Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124701' -OutFile $WebViewInstaller
     }
-    $runtimeFile = Get-Item -LiteralPath $WebViewInstaller
-    $signature = Get-AuthenticodeSignature -LiteralPath $runtimeFile.FullName
-    if ($signature.Status -ne 'Valid' -or
-        $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Microsoft Corporation' -or
-        $runtimeFile.Length -lt 20MB -or $runtimeFile.Length -gt 512MB) {
-        throw 'Expected the signed Microsoft WebView2 x64 standalone installer'
+    if (-not $WebViewBootstrapper) {
+        $WebViewBootstrapper = Join-Path $work 'MicrosoftEdgeWebView2Setup.exe'
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $WebViewBootstrapper
     }
+    $runtimeFile = Get-SignedMicrosoftFile $WebViewInstaller 20MB 512MB
+    $bootstrapperFile = Get-SignedMicrosoftFile $WebViewBootstrapper 100KB 8MB
     $previousPayload = $env:VICE_SETUP_PAYLOAD
     $previousWebViewHash = $env:VICE_WEBVIEW_SHA256
+    $previousBootstrapHash = $env:VICE_WEBVIEW_BOOTSTRAP_SHA256
     Push-Location (Join-Path $root 'installer/src-tauri')
     try {
         $env:VICE_SETUP_PAYLOAD = $payload
         $env:VICE_WEBVIEW_SHA256 = (Get-FileHash -LiteralPath $runtimeFile.FullName -Algorithm SHA256).Hash
+        $env:VICE_WEBVIEW_BOOTSTRAP_SHA256 = (Get-FileHash -LiteralPath $bootstrapperFile.FullName -Algorithm SHA256).Hash
         & cargo build --locked --release --target-dir target
         if ($LASTEXITCODE) { throw 'Installer compilation failed' }
         Copy-Item -LiteralPath 'target/release/vice-city-trainer-setup.exe' -Destination $setup -Force
-        # Append the standalone Runtime and a length trailer to the portable EXE.
-        $source = [IO.File]::OpenRead($runtimeFile.FullName)
-        try {
-            $destination = [IO.File]::Open($setup, [IO.FileMode]::Append, [IO.FileAccess]::Write)
-            try {
-                $source.CopyTo($destination)
-                $destination.Write([BitConverter]::GetBytes([uint64]$source.Length))
-                $destination.Write([byte[]](86, 67, 84, 87, 86, 50, 1, 0))
-            } finally { $destination.Dispose() }
-        } finally { $source.Dispose() }
+        Copy-Item -LiteralPath 'target/release/vice-city-trainer-setup.exe' -Destination $offlineSetup -Force
+        Add-WebViewBundle $setup $bootstrapperFile 1
+        Add-WebViewBundle $offlineSetup $runtimeFile 0
     } finally {
         $env:VICE_SETUP_PAYLOAD = $previousPayload
         $env:VICE_WEBVIEW_SHA256 = $previousWebViewHash
+        $env:VICE_WEBVIEW_BOOTSTRAP_SHA256 = $previousBootstrapHash
         Pop-Location
     }
-    $verify = Start-Process -FilePath $setup -ArgumentList '--verify' -WindowStyle Hidden -PassThru -Wait
-    if ($verify.ExitCode) { throw 'Embedded payload verification failed' }
-    Get-Item -LiteralPath $setup,$payload,"$payload.sha256"
+    foreach ($bundle in @($setup, $offlineSetup)) {
+        $verify = Start-Process -FilePath $bundle -ArgumentList '--verify' -WindowStyle Hidden -PassThru -Wait
+        if ($verify.ExitCode) { throw "Embedded payload verification failed for $bundle" }
+    }
+    Get-Item -LiteralPath $setup,$offlineSetup,$payload,"$payload.sha256"
 } finally {
     $verified = (Resolve-Path -LiteralPath $work).Path
     if ($verified.StartsWith($outputPath.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {

@@ -27,7 +27,9 @@ jobs:
         run: ./scripts/Build-Release.ps1
       - name: Verify offline installation and uninstall
         shell: pwsh
-        run: ./scripts/Test-Setup.ps1
+        run: |
+          ./scripts/Test-Setup.ps1
+          ./scripts/Test-Setup.ps1 -OfflineBundle
       - name: Publish release and assets
         if: github.ref_type == 'tag'
         shell: pwsh
@@ -36,7 +38,7 @@ jobs:
         run: |
           $tag = $env:GITHUB_REF_NAME
           $version = (Get-Content VERSION -Raw).Trim()
-          $files = @("dist/ViceCityTrainer-Setup-$version.exe", "dist/ViceCityTrainer-Payload.zip", "dist/ViceCityTrainer-Payload.zip.sha256")
+          $files = @("dist/ViceCityTrainer-Setup-$version.exe", "dist/ViceCityTrainer-Setup-Offline-$version.exe", "dist/ViceCityTrainer-Payload.zip", "dist/ViceCityTrainer-Payload.zip.sha256")
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $files --clobber

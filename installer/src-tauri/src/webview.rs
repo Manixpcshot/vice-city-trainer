@@ -9,8 +9,9 @@ use windows_sys::Win32::System::Registry::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
 
-const TRAILER: &[u8; 8] = b"VCTWV2\x01\0";
-const DIGEST: &str = env!("VICE_WEBVIEW_SHA256");
+const TRAILER: &[u8; 7] = b"VCTWV2\x01";
+const OFFLINE_DIGEST: &str = env!("VICE_WEBVIEW_SHA256");
+const BOOTSTRAP_DIGEST: &str = env!("VICE_WEBVIEW_BOOTSTRAP_SHA256");
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
@@ -58,40 +59,42 @@ fn invalid() -> io::Error {
     )
 }
 
-fn copy_bundle(mut destination: impl Write) -> io::Result<()> {
+fn copy_bundle(mut destination: impl Write) -> io::Result<bool> {
     let mut setup = File::open(std::env::current_exe()?)?;
     let total = setup.metadata()?.len();
     setup.seek(SeekFrom::End(-16))?;
     let mut trailer = [0u8; 16];
     setup.read_exact(&mut trailer)?;
     let size = u64::from_le_bytes(trailer[..8].try_into().unwrap());
-    if &trailer[8..] != TRAILER
-        || size < 20 * 1024 * 1024
-        || size > 512 * 1024 * 1024
-        || size >= total - 16
-    {
+    if &trailer[8..15] != TRAILER || size >= total - 16 {
         return Err(invalid());
     }
+    let (digest, offline) = match trailer[15] {
+        0 if (20 * 1024 * 1024..=512 * 1024 * 1024).contains(&size) => (OFFLINE_DIGEST, true),
+        1 if (100 * 1024..=8 * 1024 * 1024).contains(&size) => (BOOTSTRAP_DIGEST, false),
+        _ => return Err(invalid()),
+    };
     setup.seek(SeekFrom::Start(total - size - 16))?;
     let mut remaining = setup.take(size);
     let mut buffer = vec![0u8; 128 * 1024];
-    let mut digest = Sha256::new();
+    let mut hasher = Sha256::new();
     while remaining.limit() > 0 {
         let count = remaining.read(&mut buffer)?;
         if count == 0 {
             return Err(invalid());
         }
-        digest.update(&buffer[..count]);
+        hasher.update(&buffer[..count]);
         destination.write_all(&buffer[..count])?;
     }
-    if !format!("{:x}", digest.finalize()).eq_ignore_ascii_case(DIGEST) {
+    if !format!("{:x}", hasher.finalize()).eq_ignore_ascii_case(digest) {
         return Err(invalid());
     }
-    destination.flush()
+    destination.flush()?;
+    Ok(offline)
 }
 
 pub fn verify() -> io::Result<()> {
-    copy_bundle(io::sink())
+    copy_bundle(io::sink()).map(|_| ())
 }
 
 pub fn ensure() -> io::Result<()> {
@@ -101,15 +104,18 @@ pub fn ensure() -> io::Result<()> {
     let staging = tempfile::Builder::new()
         .prefix("vice-city-webview2-")
         .tempdir()?;
-    let path = staging
-        .path()
-        .join("MicrosoftEdgeWebView2RuntimeInstallerX64.exe");
-    copy_bundle(File::create_new(&path)?)?;
+    let path = staging.path().join("MicrosoftEdgeWebView2Setup.exe");
+    let offline = copy_bundle(File::create_new(&path)?)?;
     let status = Command::new(&path)
         .args(["/silent", "/install"])
         .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .status()?;
     if !installed() {
+        if !offline {
+            return Err(io::Error::other(format!(
+                "WebView2 could not be downloaded or installed ({status}). Use Setup-Offline for a fully offline first launch.\r\nبرای نصب بدون اینترنت فایل Setup-Offline را اجرا کنید."
+            )));
+        }
         return Err(io::Error::other(format!(
             "WebView2 setup returned {status}"
         )));

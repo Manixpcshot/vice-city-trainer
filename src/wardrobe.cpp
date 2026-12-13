@@ -3216,13 +3216,17 @@ uint32_t heldOutfit() {
 // kept for Restore Story Outfit, so the game's next dressing is the wardrobe.
 void stayUndressedOff(const char* why) { keepOff(why); }
 void recordHeld(bool on) { g_noRecord += on ? -1 : 1; if (g_noRecord < 0) g_noRecord = 0; }
-void clearHeldOutfit() {
-    const std::string who = controlledName(game::me());
-    if (who != "Jason" && who != "Lucia") return;
+void clearHeldOutfitFor(uint32_t character) {
+    if (character != kJason && character != kLucia) return;
     const int keepWho = g_who;
-    g_who = who == "Jason" ? 1 : 2;
+    g_who = character == kJason ? 1 : 2;
     clearStoryOutfit();
     g_who = keepWho;
+}
+void clearHeldOutfit() {
+    const std::string who = controlledName(game::me());
+    if (who == "Jason") clearHeldOutfitFor(kJason);
+    if (who == "Lucia") clearHeldOutfitFor(kLucia);
 }
 bool dressFromWardrobe(bool keepStory) {
     const std::string who = controlledName(game::me());

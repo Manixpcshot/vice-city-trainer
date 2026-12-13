@@ -1,7 +1,8 @@
-param([string]$Output = (Join-Path $PSScriptRoot '../dist'))
+param([string]$Output = (Join-Path $PSScriptRoot '../dist'), [switch]$OfflineBundle)
 $ErrorActionPreference = 'Stop'
 $version = (Get-Content (Join-Path $PSScriptRoot '../VERSION') -Raw).Trim()
-$setup = (Resolve-Path -LiteralPath (Join-Path $Output "ViceCityTrainer-Setup-$version.exe")).Path
+$setupName = if ($OfflineBundle) { "ViceCityTrainer-Setup-Offline-$version.exe" } else { "ViceCityTrainer-Setup-$version.exe" }
+$setup = (Resolve-Path -LiteralPath (Join-Path $Output $setupName)).Path
 $fixture = Join-Path (Split-Path $setup) ('setup-test-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path "$fixture/mods/ViceCityTrainerData" -Force | Out-Null
 

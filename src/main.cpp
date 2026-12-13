@@ -88,7 +88,7 @@ constexpr Row fitnessRows[] = {
 };
 
 constexpr Row fixRows[] = {
-    {Option::FixGame, "Restore Game", "Reset looks and trainer effects; keep money"}
+    {Option::FixGame, "Restore Game", "Restore Jason and Lucia, keep money"}
 };
 
 struct CarChoice { const char* label; const char* model; };
@@ -922,14 +922,12 @@ void fixGame(const Ped& p) {
     }
 
     std::string why;
-    if (!wearlook::restoreCurrentLook(&why)) {
+    if (!wearlook::restoreBothLooks(&why)) {
         util::log("Fix Game: %s", why.c_str());
         report(why.empty() ? "Could not restore the original look" : why);
-    } else if (wearlook::recoveryQueued()) {
-        report("Current look restored. Switch characters to finish recovery.");
     } else {
-        report(stats ? "Appearance restored. Trainer effects disabled; money kept."
-                     : "Appearance restored. Some previous stats could not be verified.");
+        report(stats ? "Jason and Lucia restored. Money kept."
+                     : "Both appearances restored. Some stats could not be verified.");
     }
 }
 
@@ -1276,8 +1274,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.1: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.1: F8");
+    util::log("Vodka Trainer 0.10.2: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.2: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {

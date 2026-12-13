@@ -13,7 +13,7 @@ A Windows x64 trainer for GTA VI offline Story Mode through the VODKA compatibil
 
 Choose **Uninstall mod**, select the VODKA folder and confirm to remove the trainer. The setup preserves saves, trainer settings, ViceHook and the XInput loader. It installs bundled copies of missing loader dependencies during installation.
 
-The bilingual Rust and Tauri setup includes Microsoft's full x64 WebView2 Evergreen Standalone Installer. On Windows x64 without WebView2, setup installs it locally before opening its window. Offline trainer installation and removal work without internet access.
+The standard bilingual setup includes the small Microsoft WebView2 bootstrapper. It needs internet for WebView2 only when that runtime is missing. **Setup-Offline** includes Microsoft's full x64 WebView2 runtime for a completely offline first launch. Both EXEs include the trainer for offline installation and removal.
 
 ## Armory
 

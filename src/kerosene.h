@@ -350,6 +350,7 @@ bool recoveryQueued();
 bool recoveryCurrent();
 void rememberCurrentAppearance();
 bool restoreWardrobeInPlace(std::string* why);
+bool restoreBothLooks(std::string* why);
 bool syncShopOutfit(uint64_t model, std::string* status);
 bool restoreCurrentLook(std::string* why);
 void restoreSavedShopOutfit(uint64_t model);
@@ -571,6 +572,7 @@ std::vector<uint32_t> shopOutfitItems();
 size_t applyShopOutfit(const Ped& p, const std::vector<uint32_t>& items, std::vector<uint32_t>* fitted = nullptr);
 uint32_t heldOutfit();              // the outfit the game holds for the lead you are now (0 none)
 void clearHeldOutfit();             // the outfit the game holds for the lead you are cleared (kept for Restore Story Outfit)
+void clearHeldOutfitFor(uint32_t character);
 void stayUndressedOff(const char* why);  // Stay Undressed off (Restore dresses them as they were)
 void recordHeld(bool on);           // off while a look comes off: the outfit the game holds then isn't kept as a story outfit
 bool load(const Ped& p, Contents* out, std::string* why, int who = -1); // what a story character owns and wears (who: 1 Jason, 0 Lucia)
@@ -667,7 +669,7 @@ void removePiece(const Ped& p, uint32_t item);                       // an item 
 enum AppearancePart : unsigned { Head = 1, Body = 2, Hair = 4 };
 unsigned appearanceMask(const std::vector<uint32_t>& categories);
 unsigned appearanceMask(const Ped& p);
-bool stableAppearance(const Ped& p, unsigned required); // worker fiber, checks several frames
+bool stableAppearance(const Ped& p, unsigned required, const Ped& controller = {}); // worker fiber; controller defaults to p
 bool hasBody(const std::vector<uint32_t>& categories);               // both body layers (basetops + basebottoms, or a story model's bodyuppers + bodylowers)
 std::string name(uint32_t category);          // "tshirts", or the hash
 std::string list(const std::vector<uint32_t>& categories);

@@ -791,11 +791,11 @@ unsigned appearanceMask(const Ped& p) {
     return read(p, &categories, nullptr) ? appearanceMask(categories) : 0;
 }
 
-bool stableAppearance(const Ped& p, unsigned required) {
+bool stableAppearance(const Ped& p, unsigned required, const Ped& controller) {
     if (!required) return true;
     int consistent = 0;
     for (int attempt = 0; attempt < 12; ++attempt) {
-        if (game::me() != p || !game::exists(p)) return false;
+        if (game::me() != (controller.valid() ? controller : p) || !game::exists(p)) return false;
         const unsigned observed = appearanceMask(p);
         consistent = (observed & required) == required ? consistent + 1 : 0;
         if (consistent == 3) return true;

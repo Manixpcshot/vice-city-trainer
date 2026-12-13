@@ -467,10 +467,11 @@ bool diffBefore(const std::vector<metaped::Worn>& want, const Ped& p, Diff* d) {
 // Worker fiber: lead w (on p) made to wear exactly what they wore before their first look, piece by piece: extra pieces
 // off by item, missing ones back on by their own key (loaded first). True when only the head or body (if anything)
 // still differs; *d says what's left.
-bool exact(int w, const std::vector<metaped::Worn>& want, const Ped& p, Diff* d) {
+bool exact(int w, const std::vector<metaped::Worn>& want, const Ped& p, Diff* d, const Ped& controller = {}) {
     std::vector<uint32_t> tried;  // a piece that didn't go on isn't tried again (each try waits for its files)
     const auto stillHere = [&] {
-        return game::me() == p && who(p) == w && !STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS();
+        return game::me() == (controller.valid() ? controller : p) && who(p) == w &&
+               !STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS();
     };
     for (int pass = 1; pass <= 3; ++pass) {
         if (!stillHere() || !diffBefore(want, p, d)) return false;
@@ -815,22 +816,34 @@ void rememberCurrentAppearance() {
     save();
 }
 
-bool restoreAppearance(std::string* why, bool rebuild) {
+bool restoreAppearance(int w, std::string* why, bool rebuild) {
     load();
-    Ped p = game::me();
-    const int w = who(p);
     auto fail = [&](const char* reason) { if (why) *why = reason; return false; };
     if (w < 0) return fail("No story character is ready to restore");
+    const uint32_t lead = w == 1 ? kJason : kLucia;
+    const auto targetPed = [&] {
+        const Entity story = PERSCHAR::VI_GET_PERSISTENT_CHARACTER(lead);
+        return story.valid() ? PERSCHAR::_GET_PERSCHAR_PED_INDEX(story) : Ped{};
+    };
+    Ped controller = game::me();
+    const bool active = who(controller) == w;
+    Ped p = active ? controller : targetPed();
     Back& back = g_back[w];
     const auto original = back.restored ? std::vector<metaped::Worn>{}
         : !back.before.empty() ? back.before : back.self;
     const auto identity = back.restored ? back.self : original;
     back.recoveryPending = true;
     save();
-    const auto ready = [&] {
-        return game::me() == p && who(p) == w && !game::npcSwitchBlocked() && CAM::IS_SCREEN_FADED_IN();
+    const auto safeContext = [&] {
+        return game::me() == controller && !game::npcSwitchBlocked() && CAM::IS_SCREEN_FADED_IN();
     };
-    if (!ready()) return fail("Enter free roam on foot to restore the appearance");
+    const auto ready = [&] {
+        return safeContext() && who(p) == w && !ENTITY::IS_ENTITY_DEAD(p) &&
+            (active ? p == controller : p != controller && p == targetPed());
+    };
+    if (!safeContext()) return fail("Enter free roam on foot to restore the appearance");
+    if (game::exists(p) && ENTITY::IS_ENTITY_DEAD(p))
+        return fail("The story character is not alive");
     std::vector<uint32_t> categories;
     for (const auto& piece : original) categories.push_back(piece.cat);
     const unsigned bareMinimum = metaped::Head | (w == 0 && original.empty() ? metaped::Hair : 0u);
@@ -855,27 +868,28 @@ bool restoreAppearance(std::string* why, bool rebuild) {
     } guard;
     const auto dress = [&] {
         if (!ready()) return false;
-        wardrobe::clearHeldOutfit();
+        wardrobe::clearHeldOutfitFor(lead);
         if (!metaped::dress(p, {}, why)) return false;
         WAIT(800);
-        return metaped::stableAppearance(p, bareMinimum) && visible();
+        return metaped::stableAppearance(p, bareMinimum, controller) && visible();
     };
     if (!dress()) {
-        if (!rebuild || !ready()) return fail("The original head or hair did not return");
-        const uint32_t lead = w == 1 ? kJason : kLucia;
+        if (!rebuild || !safeContext() || (active && !ready()))
+            return fail("The original head or hair did not return");
         util::log("Appearance recovery: rebuilding %s once after in-place dressing did not restore the head", whoName(w));
-        wardrobe::clearHeldOutfit();
+        wardrobe::clearHeldOutfitFor(lead);
         if (!game::rebuildStoryCharacter(lead)) return fail("The game did not rebuild the story character");
-        p = game::me();
-        if (!dress() && (!ready() || !metaped::stableAppearance(p, bareMinimum) || !visible()))
+        if (active) controller = game::me();
+        p = active ? controller : targetPed();
+        if (!dress() && (!ready() || !metaped::stableAppearance(p, bareMinimum, controller) || !visible()))
             return fail("The original head or hair did not return after rebuilding");
     }
     if (!original.empty()) {
         Diff diff;
-        if (!exact(w, original, p, &diff))
+        if (!exact(w, original, p, &diff, controller))
             return fail("Some pieces of the original outfit could not be restored");
     }
-    if (!metaped::stableAppearance(p, required) || !visible())
+    if (!metaped::stableAppearance(p, required, controller) || !visible())
         return fail("The original appearance could not be verified");
     back.recoveryPending = false;
     back.restored = true;
@@ -885,7 +899,7 @@ bool restoreAppearance(std::string* why, bool rebuild) {
     return true;
 }
 
-bool restoreWardrobeInPlace(std::string* why) { return restoreAppearance(why, false); }
+bool restoreWardrobeInPlace(std::string* why) { return restoreAppearance(who(game::me()), why, false); }
 
 bool restoreCurrentLook(std::string* why) {
     load();
@@ -903,7 +917,45 @@ bool restoreCurrentLook(std::string* why) {
     g_back[w].guard = false;
     g_integrity[w] = 0;
     save();
-    return restoreAppearance(why, true);
+    return restoreAppearance(w, why, true);
+}
+
+bool restoreBothLooks(std::string* why) {
+    stopLookChanges();
+    int current = who(game::me());
+    if (current < 0 && game::transformed()) {
+        const uint32_t original = game::originalCharacter();
+        if ((original == kJason || original == kLucia) && !game::npcSwitchBlocked() &&
+            CAM::IS_SCREEN_FADED_IN() && game::restoreOriginal(why)) current = who(game::me());
+    }
+    if (current < 0) {
+        if (why) *why = "No story character is ready to restore";
+        return false;
+    }
+
+    std::string currentError, otherError;
+    const int other = 1 - current;
+    bool otherOk = true;
+    // Repair the inactive record before a possible rebuild of the controlled ped.
+    // A donor can still be present on an inactive lead after a save from an earlier release.
+    if (g_back[other].recoveryPending || g_st[other].model) {
+        otherOk = restoreAppearance(other, &otherError, true);
+        if (!otherOk) {
+            g_back[other].recoveryPending = true;
+            save();
+        }
+    }
+    bool currentOk = false;
+    if (who(game::me()) == current) currentOk = restoreAppearance(current, &currentError, true);
+    else {
+        g_back[current].recoveryPending = true;
+        currentError = "Control changed before both appearances could be restored";
+        save();
+    }
+    if (!currentOk) util::log("Fix Game: %s: %s", whoName(current), currentError.c_str());
+    if (!otherOk) util::log("Fix Game: %s: %s", whoName(other), otherError.c_str());
+    if (why) *why = currentOk ? otherError : currentError;
+    return currentOk && otherOk;
 }
 
 // Wear look `index` of `model` (worker fiber). Called with you as anyone: a model you became is left first (you go back
