@@ -26,7 +26,7 @@ constexpr DWORD kMenuKey = VK_F8;
 enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
     SpawnCar, Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe,
-    AppearanceTools, WearMandy, NakedMandy, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves, StoryBrowse, StoryQueue, StorySources, StoryResult, NakedLucia
+    AppearanceTools, WearMandy, NakedMandy, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves, StoryBrowse, StoryQueue, StorySources, StoryResult, NakedLucia, Aircraft, SpawnHelicopter, SpawnPlane, SpawnMilitaryAircraft
 };
 
 struct Row { Option id; const char* title; const char* detail; };
@@ -51,7 +51,8 @@ constexpr Row carRows[] = {
     {Option::RemoveTracker, "Remove Vehicle Tracker", "Remove the tracker from the car you're in"},
     {Option::RegisterCar, "Register in Trainer Garage", "Save the current car, even with a tracker"},
     {Option::SpawnSavedCar, "Spawn Registered Car", "Left / right to pick a trainer garage slot"},
-    {Option::RemoveSavedCar, "Clear Trainer Garage Slot", "Left / right to choose the slot to clear"}
+    {Option::RemoveSavedCar, "Clear Trainer Garage Slot", "Left / right to choose the slot to clear"},
+    {Option::Aircraft, "Aircraft", "Open the aircraft spawner"}
 };
 constexpr Row moneyRows[] = {
     {Option::Cash, "Unlimited Cash", "Refill pocket cash after purchases"},
@@ -99,6 +100,58 @@ constexpr const wchar_t* chapterUrls[] = {
     L"https://libertycity.net/files/gta-6/249343-100-completion-save-after-the-end-of.html"
 };
 
+constexpr Row aircraftRows[] = {
+    {Option::SpawnHelicopter, "Helicopters", "Choose a helicopter and press Enter"},
+    {Option::SpawnPlane, "Airplanes", "Choose an airplane and press Enter"},
+    {Option::SpawnMilitaryAircraft, "Military Aircraft", "One fighter jet and two attack helicopters"}
+};
+
+struct AircraftChoice {
+    const char* label;
+    const char* model;
+    float halfWidth;
+    float halfLength;
+    float baseHeight;
+};
+
+constexpr AircraftChoice helicopters[] = {
+    {"Maverick", "maverick", 7.5f, 9.5f, 2.f},
+    {"Police Maverick", "polmav", 7.5f, 9.5f, 2.f},
+    {"Swift", "swift", 8.f, 10.f, 2.f},
+    {"Volatus", "volatus", 8.f, 10.f, 2.f}
+};
+
+constexpr AircraftChoice airplanes[] = {
+    {"Duster", "duster", 6.5f, 6.f, 1.8f},
+    {"Mammatus", "mammatus", 7.f, 6.f, 1.8f},
+    {"Mallard", "mallard", 7.f, 6.f, 1.8f},
+    {"Streamer 216-C", "216cstreamer", 11.f, 9.f, 2.4f},
+    {"Shamal", "shamal", 10.f, 11.f, 2.5f}
+};
+
+constexpr AircraftChoice militaryAircraft[] = {
+    {"P-996 Lazer", "lazer", 6.f, 10.f, 2.5f},
+    {"Buzzard", "buzzard", 7.f, 8.f, 2.f},
+    {"Valkyrie", "valkyrie", 9.f, 11.f, 2.5f}
+};
+
+struct AircraftGroup {
+    Option row;
+    const AircraftChoice* models;
+    int count;
+};
+constexpr AircraftGroup aircraftGroups[] = {
+    {Option::SpawnHelicopter, helicopters, std::size(helicopters)},
+    {Option::SpawnPlane, airplanes, std::size(airplanes)},
+    {Option::SpawnMilitaryAircraft, militaryAircraft, std::size(militaryAircraft)}
+};
+
+int aircraftGroup(Option option) {
+    for (int i = 0; i < static_cast<int>(std::size(aircraftGroups)); ++i)
+        if (aircraftGroups[i].row == option) return i;
+    return -1;
+}
+
 struct CarChoice { const char* label; const char* model; uint32_t preset = 0; };
 constexpr CarChoice cars[] = {
     {"Tempesta", "tempesta"}, {"Thrax", "thrax"}, {"Emerus", "emerus"},
@@ -126,6 +179,7 @@ constexpr Page pages[] = {
 constexpr int pageCount = std::size(pages);
 constexpr int outfitPage = 4;
 constexpr Page storyPage{"Story Saves", storyRows, std::size(storyRows)};
+constexpr Page aircraftPage{"Aircraft", aircraftRows, std::size(aircraftRows)};
 constexpr Page outfitOffPage{"OUTFIT", outfitOffRows, std::size(outfitOffRows)};
 constexpr int armoryPage = 6;
 constexpr int armoryListRows = 6;
@@ -175,7 +229,9 @@ struct MenuState {
     int armoryFilter = 0;
     int armorySelected = 0;
     bool storyOpen = false;
-    int storyReturnRow = 0;
+    bool aircraftOpen = false;
+    int subpageReturnRow = 0;
+    int selectedAircraft[std::size(aircraftGroups)]{};
     int storySave = 0;
     int storyChapter = 0;
     int checkingTier = 0;
@@ -229,19 +285,20 @@ int fitnessIndex(Option option) {
 
 const Page& visiblePage() {
     if (menu.storyOpen) return storyPage;
+    if (menu.aircraftOpen) return aircraftPage;
     if (menu.page == outfitPage && !menu.appearanceTools) return outfitOffPage;
     return pages[menu.page];
 }
 
 void back() {
-    if (menu.storyOpen) {
-        menu.storyOpen = false;
-        menu.selected = menu.storyReturnRow;
+    if (menu.storyOpen || menu.aircraftOpen) {
+        menu.storyOpen = menu.aircraftOpen = false;
+        menu.selected = menu.subpageReturnRow;
     } else menu.open = false;
 }
 
 void changePage() {
-    menu.storyOpen = false;
+    menu.storyOpen = menu.aircraftOpen = false;
     menu.page = (menu.page + 1) % pageCount;
     menu.selected = 0;
     menu.profileLoaded = false;
@@ -302,6 +359,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
     const int who = option == Option::Lucia ? 1 : 0;
     const int step = key == VK_LEFT ? -1 : 1;
     const int stat = fitnessIndex(option);
+    const int air = aircraftGroup(option);
     switch (key) {
     case VK_ESCAPE:
     case VK_BACK: back(); break;
@@ -310,7 +368,10 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
     case VK_DOWN: menu.selected = (menu.selected + 1) % page.count; break;
     case VK_LEFT:
     case VK_RIGHT:
-        if (option == Option::StoryQueue && !storySaves::entries().empty()) {
+        if (air >= 0) {
+            const int count = aircraftGroups[air].count;
+            menu.selectedAircraft[air] = (menu.selectedAircraft[air] + step + count) % count;
+        } else if (option == Option::StoryQueue && !storySaves::entries().empty()) {
             const int count = static_cast<int>(storySaves::entries().size());
             menu.storySave = (menu.storySave + step + count) % count;
         } else if (option == Option::StorySources) {
@@ -338,7 +399,8 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
     case VK_RETURN: {
         if (menu.supported && (!profile || menu.profileLoaded) && !menu.busy && menu.pending == Option::None) {
             menu.pending = option;
-            if (profile) menu.pendingValue = menu.profile[who];
+            if (air >= 0) menu.pendingValue = menu.selectedAircraft[air];
+            else if (profile) menu.pendingValue = menu.profile[who];
             else if (option == Option::BuckMe) menu.pendingValue = menu.checkingTier;
             else if (option == Option::SpawnCar) menu.pendingValue = menu.selectedCar;
             else if (option == Option::SpawnSavedCar || option == Option::RemoveSavedCar) menu.pendingValue = menu.garageSlot;
@@ -607,6 +669,88 @@ void summonCar(const Ped& ped, const CarChoice& choice) {
         }
         lastSpawnedPreset = choice.preset;
     }
+    report(util::fmt(tr("%s spawned"), choice.label));
+}
+
+bool aircraftSpawnPoint(const Ped& ped, const AircraftChoice& model, Vector3& position, float& heading) {
+    if (!nativeExists(0x4F1ED7B7E7660CD7ull) || !nativeExists(0x91D0AAF83DCF226Aull) ||
+        !nativeExists(0x6C660BB25792A0F9ull)) return false;
+    heading = ENTITY::GET_ENTITY_HEADING(ped);
+    if (!std::isfinite(heading)) return false;
+
+    const auto traffic = vehiclePositions(ped);
+    const float width = model.halfWidth + 1.5f, length = model.halfLength + 1.5f;
+    const float clearance = std::hypot(width, length) + 5.f;
+    const float forward = length + 8.f;
+    const float side = width + 9.f;
+
+    for (const Vector3 local : {Vector3{0.f, forward, 0.f}, Vector3{side, forward, 0.f},
+                               Vector3{-side, forward, 0.f}, Vector3{0.f, forward + 16.f, 0.f},
+                               Vector3{side, 0.f, 0.f}, Vector3{-side, 0.f, 0.f},
+                               Vector3{0.f, -forward, 0.f}}) {
+        const auto center = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(ped, local);
+        float ground = 0.f;
+        if (!groundAt(center, ground)) continue;
+        const bool occupied = std::any_of(traffic.begin(), traffic.end(), [&](const Vector3& vehicle) {
+            return std::fabs(vehicle.z - ground) < 7.f &&
+                   std::hypot(vehicle.x - center.x, vehicle.y - center.y) < clearance;
+        });
+        if (occupied) continue;
+
+        bool level = true;
+        for (const Vector3 point : {Vector3{-width, -length, 0.f}, Vector3{0.f, -length, 0.f}, Vector3{width, -length, 0.f},
+                                    Vector3{-width, 0.f, 0.f}, Vector3{width, 0.f, 0.f},
+                                    Vector3{-width, length, 0.f}, Vector3{0.f, length, 0.f}, Vector3{width, length, 0.f}}) {
+            const auto corner = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(ped, {local.x + point.x, local.y + point.y, 0.f});
+            float sample = 0.f;
+            if (!groundAt(corner, sample) || std::fabs(sample - ground) > 1.5f) {
+                level = false;
+                break;
+            }
+        }
+        if (!level) continue;
+        position = {center.x, center.y, ground + model.baseHeight + 0.3f};
+        return true;
+    }
+    return false;
+}
+
+void summonAircraft(const Ped& ped, const AircraftChoice& choice) {
+    if (currentVehicle(ped).valid()) {
+        report("Get out of the vehicle to spawn aircraft");
+        return;
+    }
+    const auto model = util::modelKey(choice.model);
+    if (!game::modelIsVehicle(model) && !game::modelValid(model)) {
+        util::log("Vice City Trainer: aircraft model %s unavailable", choice.model);
+        report("Aircraft model unavailable in this build");
+        return;
+    }
+
+    const bool streamed = game::loadModel(model, 5000);
+    if (!streamed) {
+        game::releaseModel(model);
+        report("Aircraft model could not be loaded");
+        return;
+    }
+    Vector3 position{};
+    float heading = 0.f;
+    if (game::me() != ped || !canPlay(ped) || currentVehicle(ped).valid() ||
+        !aircraftSpawnPoint(ped, choice, position, heading)) {
+        game::releaseModel(model);
+        report("Move to open, level ground to spawn aircraft");
+        return;
+    }
+    Vehicle result{};
+    const bool spawned = game::createVehicle(model, position, heading, &result);
+    game::releaseModel(model);
+    if (!spawned || !game::exists(result)) {
+        report("Aircraft spawn rejected; see ViceHook.log");
+        return;
+    }
+    lastSpawned = result;
+    lastSpawnedPreset = 0;
+    if (nativeExists(0xFE1F80AD8D9CCCDAull)) VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(result, FALSE, 0, FALSE);
     report(util::fmt(tr("%s spawned"), choice.label));
 }
 
@@ -992,8 +1136,13 @@ void fixGame(const Ped& p, Option action) {
 
 void perform(Option option, int choice, const Ped& ped) {
     switch (option) {
+    case Option::Aircraft:
+        menu.subpageReturnRow = menu.selected;
+        menu.aircraftOpen = true;
+        menu.selected = 0;
+        return;
     case Option::StorySaves:
-        menu.storyReturnRow = menu.selected;
+        menu.subpageReturnRow = menu.selected;
         menu.storyOpen = true;
         menu.selected = 0;
         return;
@@ -1072,6 +1221,13 @@ void perform(Option option, int choice, const Ped& ped) {
     case Option::Jason: setProfile(0, choice); break;
     case Option::Lucia: setProfile(1, choice); break;
     case Option::SpawnCar: summonCar(ped, cars[choice]); break;
+    case Option::SpawnHelicopter:
+    case Option::SpawnPlane:
+    case Option::SpawnMilitaryAircraft: {
+        const auto& group = aircraftGroups[aircraftGroup(option)];
+        if (choice >= 0 && choice < group.count) summonAircraft(ped, group.models[choice]);
+        break;
+    }
     case Option::NakedLucia: stripLucia(ped); break;
     case Option::WearMandy:
     case Option::NakedMandy:
@@ -1161,6 +1317,8 @@ void perform(Option option, int choice, const Ped& ped) {
 }
 
 std::string rowValue(Option option) {
+    const int air = aircraftGroup(option);
+    if (air >= 0) return aircraftGroups[air].models[menu.selectedAircraft[air]].label;
     const int stat = fitnessIndex(option);
     if (stat >= 0) {
         if (!menu.fitnessLoaded) return "--";
@@ -1355,7 +1513,7 @@ void drawMenu(float scale) {
     else {
         if (menu.page == 1 || menu.page == 5 || page.rows[menu.selected].id == Option::SpawnCar)
             hint = "TAB  Category     LEFT / RIGHT  Adjust     ENTER  Apply";
-        if (menu.storyOpen) hint = "LEFT / RIGHT  Choose     ENTER  Apply     ESC  Back";
+        if (menu.storyOpen || menu.aircraftOpen) hint = "LEFT / RIGHT  Choose     ENTER  Apply     ESC  Back";
         if (page.rows[menu.selected].id == Option::BuckMe) hint = "LEFT / RIGHT  Checking limit     ENTER  Fill     TAB  Category";
     }
     fitLabel(hint, menu.persian ? width - 0.021f : 0.021f, footer + 0.010f, width - 0.042f, 0.013f, muted, menu.persian ? 2 : 0);
@@ -1382,8 +1540,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.10: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.10: F8");
+    util::log("Vodka Trainer 0.10.11: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.11: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {

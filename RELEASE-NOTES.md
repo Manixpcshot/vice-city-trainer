@@ -1,3 +1,13 @@
+## 0.10.11
+
+- Aircraft is available under Cars in the F8 trainer. Four helicopters, five airplanes and three military aircraft can be spawned from an open, level area on foot.
+- The military list contains the P-996 Lazer fighter and two attack helicopters, Buzzard and Valkyrie.
+
+## ۰٫۱۰٫۱۱
+
+- بخش وسایل پرنده به تب خودرو در منوی F8 اضافه شد. چهار هلیکوپتر، پنج هواپیما و سه وسیلهٔ پرندهٔ نظامی را می‌توانید در حالت پیاده روی زمین باز و هموار اسپاون کنید.
+- بخش نظامی شامل جت جنگندهٔ P-996 Lazer و دو هلیکوپتر رزمی Buzzard و Valkyrie است.
+
 ## 0.10.10
 
 - The Story Saves library is now under Fix Game in the F8 trainer. Queue a downloaded Xbox manual save in the game and quit VODKA to commit the import. The installer remains for mod installation and removal.
