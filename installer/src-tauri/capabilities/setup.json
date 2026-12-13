@@ -1,0 +1,6 @@
+{
+  "identifier": "setup",
+  "description": "Local setup window",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

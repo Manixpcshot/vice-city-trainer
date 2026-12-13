@@ -1,3 +1,17 @@
+## 0.9.0
+
+- New Rust and Tauri installer for Windows x64 with English and Persian layouts, bundled Inter and Vazirmatn fonts, and a native folder picker.
+- Install from the bundled offline package or download the latest GitHub release with SHA-256 verification.
+- Uninstall the trainer while preserving saves, settings, and the shared loader.
+- The setup window requires Microsoft Edge WebView2 Runtime.
+
+## ۰٫۹٫۰
+
+- اینستالر تازه با Rust و Tauri برای ویندوز ۶۴ بیتی، رابط فارسی و انگلیسی، فونت‌های وزیرمتن و Inter و انتخاب پوشه از پنجرهٔ ویندوز.
+- نصب آفلاین از بستهٔ همراه یا نصب آنلاین آخرین انتشار گیت‌هاب با بررسی SHA-256.
+- حذف مود با حفظ سیوها، تنظیمات و لودر مشترک.
+- پنجرهٔ ستاپ به Microsoft Edge WebView2 Runtime نیاز دارد.
+
 ## 0.8.0
 
 - Fix Game restores the current character's wardrobe in place, cancels trainer appearance jobs and rolls back tracked session changes. It preserves wallet and BuckMe balances.

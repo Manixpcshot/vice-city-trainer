@@ -45,18 +45,18 @@ try {
     ((Get-FileHash -LiteralPath $payload).Hash.ToLowerInvariant() + '  ViceCityTrainer-Payload.zip') |
         Set-Content -LiteralPath "$payload.sha256" -Encoding ascii
 
-    $csc = Join-Path $env:windir 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     $setup = Join-Path $outputPath "ViceCityTrainer-Setup-$version.exe"
-    Push-Location (Join-Path $root 'installer')
+    $previousPayload = $env:VICE_SETUP_PAYLOAD
+    Push-Location (Join-Path $root 'installer/src-tauri')
     try {
-        $versionFile = Join-Path $root 'VERSION'
-        $hero = Join-Path $root 'installer\assets\vice-city-night.png'
-        & $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$setup" `
-            /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll `
-            "/resource:$payload,setup.payload" "/resource:$versionFile,setup.version" `
-            "/resource:$hero,setup.hero" Setup.cs Packages.cs
+        $env:VICE_SETUP_PAYLOAD = $payload
+        & cargo build --locked --release --target-dir target
         if ($LASTEXITCODE) { throw 'Installer compilation failed' }
-    } finally { Pop-Location }
+        Copy-Item -LiteralPath 'target/release/vice-city-trainer-setup.exe' -Destination $setup -Force
+    } finally {
+        $env:VICE_SETUP_PAYLOAD = $previousPayload
+        Pop-Location
+    }
     $verify = Start-Process -FilePath $setup -ArgumentList '--verify' -WindowStyle Hidden -PassThru -Wait
     if ($verify.ExitCode) { throw 'Embedded payload verification failed' }
     Get-Item -LiteralPath $setup,$payload,"$payload.sha256"

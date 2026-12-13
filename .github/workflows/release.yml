@@ -3,6 +3,7 @@ name: Build and publish trainer
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -13,14 +14,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate release version
+        if: github.ref_type == 'tag'
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
           if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Git tag must match VERSION" }
+      - name: Select stable Rust MSVC
+        shell: pwsh
+        run: rustup default stable-x86_64-pc-windows-msvc
       - name: Build trainer and bilingual installer
         shell: pwsh
         run: ./scripts/Build-Release.ps1
+      - name: Verify offline installation and uninstall
+        shell: pwsh
+        run: ./scripts/Test-Setup.ps1
       - name: Publish release and assets
+        if: github.ref_type == 'tag'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

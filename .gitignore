@@ -1,5 +1,7 @@
 /build/
 /dist/
+/installer/src-tauri/target/
+/installer/src-tauri/gen/
 *.obj
 *.pdb
 *.ilk
