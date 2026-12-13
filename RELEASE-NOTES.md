@@ -1,3 +1,15 @@
+## 0.10.6
+
+- Restore Game resets the complete stock look for Jason and Lucia, using a fresh story body when the old mesh refuses to dress.
+- It verifies the head and body after clearing the cached outfit override, then discards stale donor and clothing snapshots. Cash and BuckMe balances are preserved.
+- An explicit Restore Game pressed during a checkpoint transition, a wardrobe job, or in a car is queued until normal gameplay resumes on foot.
+
+## ۰٫۱۰٫۶
+
+- بازگرداندن بازی ظاهر کامل جیسون و لوسیا را به حالت پیش‌فرض برمی‌گرداند. اگر ظاهر روی بدن فعلی اعمال نشود، از بدن داستانی تازه استفاده می‌کند.
+- بعد از پاک کردن تنظیم موقت لباس، چهره و بدن دوباره بررسی می‌شوند و اطلاعات قدیمی ظاهر دور ریخته می‌شود. پول نقد و باک‌می حفظ می‌شوند.
+- اگر هنگام بارگذاری چک‌پوینت، تغییر لباس یا داخل خودرو ترمیم را بزنی، بعد از برگشت به بازی عادی و پیاده اجرا می‌شود.
+
 ## 0.10.5
 
 - After a checkpoint or mission retry, the trainer detects persistent teeth-only meshes and attempts one automatic in-place recovery on the story character already in play.

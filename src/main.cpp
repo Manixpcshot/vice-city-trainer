@@ -190,6 +190,7 @@ struct MenuState {
     uint32_t fitnessCharacter = 0;
     bool fitnessLoaded = false;
     bool busy = false;
+    bool fixGamePending = false;
     std::string status;
     ULONGLONG statusUntil = 0;
 };
@@ -840,7 +841,7 @@ void changeStoryLook(const Ped& ped, LookPage target, Option action) {
     const bool active = wearlook::active() && wearlook::model() == donor;
     if (action == Option::RestoreLook) {
         std::string why;
-        if (wearlook::restoreCurrentLook(&why)) report(util::fmt(tr("Restored %s's look"), tr(spec.protagonist)));
+        if (wearlook::restoreCurrentLook(&why, true)) report(util::fmt(tr("Restored %s's look"), tr(spec.protagonist)));
         else {
             util::log("Restore %s: %s", spec.protagonist, why.c_str());
             report(why.empty() ? "Could not restore the original look" : why);
@@ -960,6 +961,34 @@ bool restoreSavedStats() {
     return verified;
 }
 
+bool readyForFixGame(const Ped& p) {
+    return game::me() == p && canPlay(p) && CAM::IS_GAMEPLAY_CAM_RENDERING() &&
+        !CAM::IS_SCREEN_FADING_OUT() && !CAM::IS_SCREEN_FADING_IN() &&
+        !jobs::busy() && !currentVehicle(p).valid();
+}
+
+void finishFixGame(const Ped& p) {
+    const int who = protagonistIndex(activeStoryCharacter());
+    if (wantedAvailable() && who >= 0 && originalWanted[who] >= 0 &&
+        originalWanted[who] <= wantedTarget(5) && changeWanted(p, originalWanted[who], false)) {
+        originalWanted[who] = -1;
+    }
+    const bool stats = restoreSavedStats();
+    std::string why;
+    if (!wearlook::restoreBothLooks(&why)) {
+        util::log("Fix Game: %s", why.c_str());
+        if (!readyForFixGame(game::me())) {
+            menu.fixGamePending = true;
+            report("Fix Game queued. Resume gameplay on foot.");
+            return;
+        }
+        report(why.empty() ? "Could not restore the original look" : why);
+    } else {
+        report(stats ? "Jason and Lucia restored. Money kept."
+                     : "Both appearances restored. Some stats could not be verified.");
+    }
+}
+
 void fixGame(const Ped& p) {
     menu.healthOn = menu.ammoOn = menu.focusOn = menu.staminaOn = menu.vehicleOn = false;
     menu.wantedLock = false;
@@ -970,35 +999,9 @@ void fixGame(const Ped& p) {
     applyAmmo({});
     protectVehicle({});
 
-    for (int tries = 0; jobs::busy() && tries < 40; ++tries) WAIT(100);
-    if (jobs::busy()) {
-        report("Look changes stopped. Wait for the current job, then run Fix Game again.");
-        return;
-    }
-    if (game::me() != p || !canPlay(p)) {
-        report("Look changes stopped. Enter free roam and run Fix Game again.");
-        return;
-    }
-
-    const int who = protagonistIndex(activeStoryCharacter());
-    if (wantedAvailable() && who >= 0 && originalWanted[who] >= 0 &&
-        originalWanted[who] <= wantedTarget(5) && changeWanted(p, originalWanted[who], false)) {
-        originalWanted[who] = -1;
-    }
-    const bool stats = restoreSavedStats();
-    if (currentVehicle(p).valid()) {
-        report("Cheats disabled. Exit the vehicle, then run Fix Game again to restore clothes.");
-        return;
-    }
-
-    std::string why;
-    if (!wearlook::restoreBothLooks(&why)) {
-        util::log("Fix Game: %s", why.c_str());
-        report(why.empty() ? "Could not restore the original look" : why);
-    } else {
-        report(stats ? "Jason and Lucia restored. Money kept."
-                     : "Both appearances restored. Some stats could not be verified.");
-    }
+    menu.fixGamePending = !readyForFixGame(p);
+    if (menu.fixGamePending) report("Fix Game queued. Resume gameplay on foot.");
+    else finishFixGame(p);
 }
 
 void perform(Option option, int choice, const Ped& ped) {
@@ -1355,8 +1358,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.5: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.5: F8");
+    util::log("Vodka Trainer 0.10.6: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.6: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
@@ -1428,6 +1431,7 @@ void interfaceScript() {
 void workerScript() {
     ULONGLONG nextCash = 0;
     ULONGLONG recoveryCheck = 0, recoverySince = 0, brokenSince = 0;
+    ULONGLONG fixReadySince = 0;
     Ped recoveryPed, brokenPed, repairedCheckpointPed;
     for (;;) {
         WAIT(0);
@@ -1444,6 +1448,19 @@ void workerScript() {
         if (now >= recoveryCheck) {
             recoveryCheck = now + 250;
             const Ped ped = game::me();
+            if (menu.fixGamePending) {
+                if (!readyForFixGame(ped) || recoveryPed != ped) {
+                    recoveryPed = ped;
+                    fixReadySince = now;
+                } else if (now >= fixReadySince + 1250) {
+                    menu.fixGamePending = false;
+                    recoveryPed = {};
+                    menu.busy = true;
+                    finishFixGame(ped);
+                    menu.busy = false;
+                }
+                continue;
+            }
             const bool playable = canPlay(ped) && CAM::IS_GAMEPLAY_CAM_RENDERING() &&
                 !CAM::IS_SCREEN_FADING_OUT() && !CAM::IS_SCREEN_FADING_IN();
             const bool safeForRepair = playable && !jobs::busy();

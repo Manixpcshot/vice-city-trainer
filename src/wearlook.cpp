@@ -218,6 +218,10 @@ int who(const Ped& p) {
     }
     return -1;
 }
+Ped storyPedFor(int w) {
+    const Entity record = PERSCHAR::VI_GET_PERSISTENT_CHARACTER(w == 1 ? kJason : kLucia);
+    return record.valid() ? PERSCHAR::_GET_PERSCHAR_PED_INDEX(record) : Ped{};
+}
 std::string modelLabel(uint64_t model) { return models::prettyName(peds::nameOf(model)); }
 
 // The body each human model is built on, from the game's ped data (tools/re/gen_ped_bodies.py).
@@ -824,26 +828,27 @@ void rememberCurrentAppearance() {
     save();
 }
 
-bool restoreAppearance(int w, std::string* why, bool rebuild) {
+enum class RestoreMode { InPlace, Rebuild, FullReset };
+
+bool restoreAppearance(int w, std::string* why, RestoreMode mode) {
     load();
     auto fail = [&](const char* reason) { if (why) *why = reason; return false; };
     if (w < 0) return fail("No story character is ready to restore");
     const uint32_t lead = w == 1 ? kJason : kLucia;
-    const auto targetPed = [&] {
-        const Entity story = PERSCHAR::VI_GET_PERSISTENT_CHARACTER(lead);
-        return story.valid() ? PERSCHAR::_GET_PERSCHAR_PED_INDEX(story) : Ped{};
-    };
+    const auto targetPed = [&] { return storyPedFor(w); };
     Ped controller = game::me();
     const bool active = who(controller) == w;
     Ped p = active ? controller : targetPed();
     Back& back = g_back[w];
-    const auto original = back.restored ? std::vector<metaped::Worn>{}
+    const bool fullReset = mode == RestoreMode::FullReset;
+    const auto original = fullReset || back.restored ? std::vector<metaped::Worn>{}
         : !back.before.empty() ? back.before : back.self;
-    const auto identity = back.restored ? back.self : original;
+    const auto identity = !fullReset && back.restored ? back.self : original;
     back.recoveryPending = true;
     save();
     const auto safeContext = [&] {
-        return game::me() == controller && !game::npcSwitchBlocked() && CAM::IS_SCREEN_FADED_IN();
+        return game::me() == controller && !game::npcSwitchBlocked() && CAM::IS_SCREEN_FADED_IN() &&
+            !CAM::IS_SCREEN_FADING_OUT() && !CAM::IS_SCREEN_FADING_IN();
     };
     const auto ready = [&] {
         return safeContext() && who(p) == w && !ENTITY::IS_ENTITY_DEAD(p) &&
@@ -901,12 +906,68 @@ bool restoreAppearance(int w, std::string* why, bool rebuild) {
         WAIT(600);
         return settled();
     };
+    const auto clearRecoveryState = [&] {
+        back.recoveryPending = false;
+        back.restored = true;
+        piecesOn(p, &back.self);
+        if (why) why->clear();
+        save();
+        return true;
+    };
+
+    if (fullReset) {
+        // A whole story outfit discards the live mix of donor pieces, masks and hats.
+        // The last snapshot may already have been contaminated, even when the head still renders.
+        enum class StockReset { Rejected, Unstable, Restored };
+        const auto resetStockLook = [&] {
+            if (!ready() || donorModel()) return StockReset::Rejected;
+            wardrobe::clearHeldOutfitFor(lead);
+            std::string reason;
+            if (looks::wearWhile(p, 0, ready, &reason) != looks::Result::Done) {
+                util::log("Full appearance reset: %s stock look: %s", whoName(w), reason.c_str());
+                return StockReset::Rejected;
+            }
+            reveal();
+            if (!settled()) return StockReset::Unstable;
+            std::vector<metaped::Worn> restored;
+            if (!piecesOn(p, &restored)) return StockReset::Unstable;
+            wardrobe::clearHeldOutfitFor(lead);
+            WAIT(900);
+            if (!settled()) return StockReset::Unstable;
+            std::vector<metaped::Worn> after;
+            if (!piecesOn(p, &after)) return StockReset::Unstable;
+            const bool headKept = std::all_of(restored.begin(), restored.end(), [&](const metaped::Worn& piece) {
+                if (!isHead(piece)) return true;
+                return std::any_of(after.begin(), after.end(), [&](const metaped::Worn& actual) {
+                    return actual.cat == piece.cat && actual.item == piece.item;
+                });
+            });
+            return headKept ? StockReset::Restored : StockReset::Unstable;
+        };
+        if (resetStockLook() != StockReset::Restored) {
+            if (!safeContext() || (active && !ready()))
+                return fail("Appearance reset interrupted while the game was loading");
+            wardrobe::clearHeldOutfitFor(lead);
+            if (!game::rebuildStoryCharacter(lead, true))
+                return fail("The game did not rebuild the story character");
+            if (active) controller = game::me();
+            p = active ? controller : targetPed();
+            reveal();
+            // A fresh story ped is a valid fallback when it renders and the game cannot load look zero.
+            const auto retry = resetStockLook();
+            if (retry == StockReset::Unstable || (retry == StockReset::Rejected && !settled()))
+                return fail("The rebuilt body is still not visible");
+        }
+        g_st[w] = {};
+        back = {};
+        return clearRecoveryState();
+    }
 
     // An empty dress request reuses the live look. On a teeth-only ped it can reapply the donor or the broken mesh.
     const bool damaged = !ready() || donorModel() || !metaped::renderableStoryAppearance(p);
     bool rebuilt = false;
     if (damaged || (knownHead && !originalHead()) || (!knownHead && g_st[w].model)) {
-        if (!rebuild || !safeContext() || (active && !ready()))
+        if (mode == RestoreMode::InPlace || !safeContext() || (active && !ready()))
             return fail("The story body needs a manual rebuild");
         util::log("Appearance recovery: %s body rebuild, damaged=%d model=%016llX", whoName(w), damaged,
             (unsigned long long)(game::exists(p) ? game::modelOf(p) : 0));
@@ -938,16 +999,11 @@ bool restoreAppearance(int w, std::string* why, bool rebuild) {
     if (!rebuilt && (!metaped::stableAppearance(p, required, controller) || !originalHead()))
         return fail("The original appearance could not be verified");
     if (!settled()) return fail("The rebuilt body is still not visible");
-    back.recoveryPending = false;
-    back.restored = true;
-    piecesOn(p, &back.self);
     if (rebuilt) back.before.clear();
-    if (why) why->clear();
-    save();
-    return true;
+    return clearRecoveryState();
 }
 
-bool restoreWardrobeInPlace(std::string* why) { return restoreAppearance(who(game::me()), why, false); }
+bool restoreWardrobeInPlace(std::string* why) { return restoreAppearance(who(game::me()), why, RestoreMode::InPlace); }
 
 bool needsCheckpointLookRepair(const Ped& p) {
     return game::me() == p && who(p) >= 0 && metaped::brokenStoryMesh(p);
@@ -1024,9 +1080,7 @@ bool startupRecoveryReady() {
     if (g_startupRecovery[current]) return true;
     const int other = 1 - current;
     if (!g_startupRecovery[other]) return false;
-    const Entity record = PERSCHAR::VI_GET_PERSISTENT_CHARACTER(other == 1 ? kJason : kLucia);
-    if (!record.valid()) return false;
-    const Ped p = PERSCHAR::_GET_PERSCHAR_PED_INDEX(record);
+    const Ped p = storyPedFor(other);
     return game::exists(p) && !ENTITY::IS_ENTITY_DEAD(p);
 }
 
@@ -1038,24 +1092,23 @@ bool restoreStartupLooks(std::string* why) {
     // Repair an already loaded partner too, but let the game load a parked character normally.
     bool success = true;
     if (g_startupRecovery[other]) {
-        const Entity record = PERSCHAR::VI_GET_PERSISTENT_CHARACTER(other == 1 ? kJason : kLucia);
-        const Ped p = record.valid() ? PERSCHAR::_GET_PERSCHAR_PED_INDEX(record) : Ped{};
+        const Ped p = storyPedFor(other);
         if (game::exists(p) && !ENTITY::IS_ENTITY_DEAD(p)) {
             g_startupRecovery[other] = false;
-            success = restoreAppearance(other, why, true);
+            success = restoreAppearance(other, why, RestoreMode::Rebuild);
         }
     }
     if (g_startupRecovery[current] && game::me() == controller) {
         g_startupRecovery[current] = false;
         std::string currentWhy;
-        const bool currentOk = restoreAppearance(current, &currentWhy, true);
+        const bool currentOk = restoreAppearance(current, &currentWhy, RestoreMode::Rebuild);
         if (!currentOk && why) *why = currentWhy;
         success = currentOk && success;
     }
     return success;
 }
 
-bool restoreCurrentLook(std::string* why) {
+bool restoreCurrentLook(std::string* why, bool fullReset) {
     load();
     const int w = who(game::me());
     if (w < 0) {
@@ -1072,13 +1125,13 @@ bool restoreCurrentLook(std::string* why) {
     g_back[w].guard = false;
     g_integrity[w] = 0;
     save();
-    return restoreAppearance(w, why, true);
+    return restoreAppearance(w, why, fullReset ? RestoreMode::FullReset : RestoreMode::Rebuild);
 }
 
 bool restoreBothLooks(std::string* why) {
     stopLookChanges();
     int current = who(game::me());
-    if (current < 0 && game::transformed()) {
+    if (current < 0 && game::restorable()) {
         const uint32_t original = game::originalCharacter();
         if ((original == kJason || original == kLucia) && !game::npcSwitchBlocked() &&
             CAM::IS_SCREEN_FADED_IN() && game::restoreOriginal(why)) current = who(game::me());
@@ -1093,15 +1146,17 @@ bool restoreBothLooks(std::string* why) {
     bool otherOk = true;
     // Repair the inactive record before a possible rebuild of the controlled ped.
     // A donor can still be present on an inactive lead after a save from an earlier release.
-    if (g_back[other].recoveryPending || g_st[other].model) {
-        otherOk = restoreAppearance(other, &otherError, true);
+    const Ped partner = storyPedFor(other);
+    const bool livePartner = game::exists(partner) && !ENTITY::IS_ENTITY_DEAD(partner);
+    if (livePartner || (!game::exists(partner) && (g_back[other].recoveryPending || g_st[other].model))) {
+        otherOk = restoreAppearance(other, &otherError, RestoreMode::FullReset);
         if (!otherOk) {
             g_back[other].recoveryPending = true;
             save();
         }
     }
     bool currentOk = false;
-    if (who(game::me()) == current) currentOk = restoreAppearance(current, &currentError, true);
+    if (who(game::me()) == current) currentOk = restoreAppearance(current, &currentError, RestoreMode::FullReset);
     else {
         g_back[current].recoveryPending = true;
         currentError = "Control changed before both appearances could be restored";
