@@ -16,10 +16,10 @@ type Result<T> = std::result::Result<T, SetupError>;
 
 #[derive(Serialize)]
 pub struct SaveChoice {
-    id: usize,
-    slot: String,
-    title: String,
-    percent: f32,
+    pub id: usize,
+    pub slot: String,
+    pub title: String,
+    pub percent: f32,
 }
 
 fn invalid(error: impl ToString) -> SetupError {
@@ -186,7 +186,8 @@ fn source_pair(path: &Path, id: usize) -> Result<(Vec<u8>, Vec<u8>)> {
 }
 
 fn destination(root: &Path, custom: Option<&Path>) -> Result<PathBuf> {
-    let data = root.join("data");
+    let data = std::env::var_os("LARP_DATA_DIR").filter(|p| !p.is_empty())
+        .map(PathBuf::from).unwrap_or_else(|| root.join("data"));
     let store = data.join("7952987A").join("saves");
     let problem = || SetupError::detail("save_profile", "Choose the VODKA save-profile folder");
     if let Some(path) = custom {
@@ -221,21 +222,37 @@ fn destination(root: &Path, custom: Option<&Path>) -> Result<PathBuf> {
     Ok(profiles.pop().unwrap())
 }
 
-pub fn add(game: &Path, profile: Option<&Path>, source: &Path, id: usize) -> Result<String> {
-    let root = packages::ready_for_change(game)?;
-    let dest = destination(&root, profile)?;
+pub struct PreparedSave {
+    pub slot: String,
+    data: Vec<u8>,
+    sidecar: Vec<u8>,
+}
+
+pub fn prepare(source: &Path, id: usize) -> Result<PreparedSave> {
     let (data, sidecar) = source_pair(source, id)?;
     let choice = describe(&data, id)?;
     verify_pair(&data, &sidecar)?;
-    let slot_prefix = choice.slot.to_ascii_lowercase();
+    Ok(PreparedSave { slot: choice.slot, data, sidecar })
+}
+
+pub fn available(root: &Path, slot: &str) -> Result<PathBuf> {
+    let dest = destination(root, None)?;
+    let slot_prefix = slot.to_ascii_lowercase();
     for entry in fs::read_dir(&dest).map_err(io_error)? {
         let entry = entry.map_err(io_error)?;
         let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
         if name == slot_prefix || name.starts_with(&format!("{slot_prefix}~")) {
-            return Err(SetupError::detail("save_occupied", &choice.slot));
+            return Err(SetupError::detail("save_occupied", slot));
         }
     }
-    let bucket = choice.slot.bytes().fold(0xcbf2_9ce4_8422_2325, |value, byte| {
+    Ok(dest)
+}
+
+pub fn add(game: &Path, save: PreparedSave) -> Result<String> {
+    let root = packages::ready_for_change(game)?;
+    let PreparedSave { slot: name, data, sidecar } = save;
+    let dest = available(&root, &name)?;
+    let bucket = name.bytes().fold(0xcbf2_9ce4_8422_2325, |value, byte| {
         (value ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
     });
     let staging = tempfile::Builder::new().prefix(".vice-story-").tempdir_in(&dest).map_err(io_error)?;
@@ -243,7 +260,7 @@ pub fn add(game: &Path, profile: Option<&Path>, source: &Path, id: usize) -> Res
     let version = slot.join("v1");
     fs::create_dir_all(&version).map_err(io_error)?;
     let mut manifest = Vec::new();
-    for value in [choice.slot.as_str(), choice.slot.as_str(), SAVE_DATA, SAVE_HEADER] {
+    for value in [name.as_str(), name.as_str(), SAVE_DATA, SAVE_HEADER] {
         manifest.extend_from_slice(&(value.len() as u32).to_le_bytes());
         manifest.extend_from_slice(value.as_bytes());
     }
@@ -252,13 +269,14 @@ pub fn add(game: &Path, profile: Option<&Path>, source: &Path, id: usize) -> Res
         fs::write(version.join(name), bytes).map_err(io_error)?;
     }
     packages::ready_for_change(&root)?;
-    let target = dest.join(format!("{}~{bucket:016x}", choice.slot));
+    available(&root, &name)?;
+    let target = dest.join(format!("{}~{bucket:016x}", name));
     fs::rename(slot, target).map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists {
-            SetupError::detail("save_occupied", &choice.slot)
+            SetupError::detail("save_occupied", &name)
         } else {
             io_error(error)
         }
     })?;
-    Ok(choice.slot)
+    Ok(name)
 }

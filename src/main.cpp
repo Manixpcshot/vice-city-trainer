@@ -1,6 +1,7 @@
 #define NOMINMAX
 #include "kerosene.h"
 #include "trainer_locale.h"
+#include "story_saves.h"
 
 #include <shellapi.h>
 
@@ -25,7 +26,7 @@ constexpr DWORD kMenuKey = VK_F8;
 enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
     SpawnCar, Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe,
-    AppearanceTools, WearMandy, NakedMandy, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves
+    AppearanceTools, WearMandy, NakedMandy, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves, StoryBrowse, StoryQueue, StorySources, StoryResult, NakedLucia
 };
 
 struct Row { Option id; const char* title; const char* detail; };
@@ -66,6 +67,7 @@ constexpr Row outfitRows[] = {
     appearanceToggle,
     {Option::WearMandy, "Mandy", "Keep Lucia as the story character"},
     {Option::NakedMandy, "Naked Mandy", "Remove clothing and keep Mandy's look"},
+    {Option::NakedLucia, "Naked Lucia", "Remove clothing from the original Lucia"},
     {Option::FixGame, "Restore Game", "Restore Jason and Lucia, keep money"}
 };
 
@@ -80,7 +82,21 @@ constexpr Row fitnessRows[] = {
 constexpr Row fixRows[] = {
     {Option::FixGame, "Restore Game", "Restore Jason and Lucia, keep money"},
     {Option::RepairJason, "Repair Jason's Live Appearance", "Restore Jason's body and outfit during gameplay"},
-    {Option::StorySaves, "Story Saves", "Open the companion save library"}
+    {Option::StorySaves, "Story Saves", "Browse and add manual story saves"}
+};
+
+constexpr Row storyRows[] = {
+    {Option::StoryBrowse, "Choose save ZIP", "Select a downloaded story save archive"},
+    {Option::StoryQueue, "Add save to game", "Left / right to choose, Enter to queue"},
+    {Option::StorySources, "Chapter download links", "Left / right for chapter, Enter to open"},
+    {Option::StoryResult, "Last save import", "Check the result after reopening VODKA"}
+};
+constexpr const wchar_t* chapterUrls[] = {
+    L"https://libertycity.net/files/gta-6/249437-savegame-prologue-completed-1-0-2-1.html",
+    L"https://libertycity.net/files/gta-6/249424-savegames-chapter-2-3039-1-0-2-1-xbox.html",
+    L"https://libertycity.net/files/gta-6/248575-after-the-full-house-mission-chapter-3.html",
+    L"https://github.com/LilBigJP/ztrx-ps5-save-import/tree/main/examples/company-cars-70pct",
+    L"https://libertycity.net/files/gta-6/249343-100-completion-save-after-the-end-of.html"
 };
 
 struct CarChoice { const char* label; const char* model; uint32_t preset = 0; };
@@ -109,6 +125,7 @@ constexpr Page pages[] = {
 };
 constexpr int pageCount = std::size(pages);
 constexpr int outfitPage = 4;
+constexpr Page storyPage{"Story Saves", storyRows, std::size(storyRows)};
 constexpr Page outfitOffPage{"OUTFIT", outfitOffRows, std::size(outfitOffRows)};
 constexpr int armoryPage = 6;
 constexpr int armoryListRows = 6;
@@ -157,6 +174,10 @@ struct MenuState {
     std::vector<int> armoryCategories{-1};
     int armoryFilter = 0;
     int armorySelected = 0;
+    bool storyOpen = false;
+    int storyReturnRow = 0;
+    int storySave = 0;
+    int storyChapter = 0;
     int checkingTier = 0;
     int selectedCar = 0;
     int garageSlot = 0;
@@ -207,13 +228,20 @@ int fitnessIndex(Option option) {
 }
 
 const Page& visiblePage() {
+    if (menu.storyOpen) return storyPage;
     if (menu.page == outfitPage && !menu.appearanceTools) return outfitOffPage;
     return pages[menu.page];
 }
 
-void back() { menu.open = false; }
+void back() {
+    if (menu.storyOpen) {
+        menu.storyOpen = false;
+        menu.selected = menu.storyReturnRow;
+    } else menu.open = false;
+}
 
 void changePage() {
+    menu.storyOpen = false;
     menu.page = (menu.page + 1) % pageCount;
     menu.selected = 0;
     menu.profileLoaded = false;
@@ -282,7 +310,12 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
     case VK_DOWN: menu.selected = (menu.selected + 1) % page.count; break;
     case VK_LEFT:
     case VK_RIGHT:
-        if (profile && menu.profileLoaded) {
+        if (option == Option::StoryQueue && !storySaves::entries().empty()) {
+            const int count = static_cast<int>(storySaves::entries().size());
+            menu.storySave = (menu.storySave + step + count) % count;
+        } else if (option == Option::StorySources) {
+            menu.storyChapter = (menu.storyChapter + step + 5) % 5;
+        } else if (profile && menu.profileLoaded) {
             menu.profile[who] = (menu.profile[who] + step + 5) % 5;
         } else if (option == Option::BuckMe) {
             menu.checkingTier = (menu.checkingTier + step + 4) % 4;
@@ -784,6 +817,41 @@ void applyMandy(const Ped& ped, bool undress) {
     }
 }
 
+void stripLucia(const Ped& ped) {
+    const uint32_t current = activeStoryCharacter();
+    if (current ? current != luciaRecord : !controlsStory(ped, luciaRecord)) {
+        report("Play as Lucia first");
+        return;
+    }
+    if (game::transformed() || wearlook::active() || wearlook::recoveryCurrent()) {
+        report("Restore Lucia's original appearance first");
+        return;
+    }
+    if (jobs::busy() || game::npcSwitchBlocked()) {
+        report("Enter free roam first");
+        return;
+    }
+    std::vector<uint32_t> categories;
+    if (!metaped::read(ped, &categories, nullptr) || !metaped::hasBody(categories) ||
+        !metaped::renderableStoryAppearance(ped)) {
+        report("Could not verify Lucia's base body");
+        return;
+    }
+    const auto required = metaped::appearanceMask(categories);
+    const auto result = metaped::strip(ped, false);
+    if (game::me() != ped) {
+        report("Clothing change interrupted");
+    } else if (!result.baseKept || !metaped::stableAppearance(ped, required)) {
+        std::string reason;
+        if (wearlook::restoreCurrentLook(&reason, true)) report("Restored Lucia's look");
+        else report("Use Fix Game to restore Lucia's look");
+    } else if (!result.ok) {
+        report("Could not verify the outfit change");
+    } else {
+        report(result.returned.empty() && result.leftOn.empty() ? "Lucia's clothes removed" : "Some clothing stayed on");
+    }
+}
+
 int protagonistIndex(uint32_t key) {
     return key == jasonRecord ? 1 : key == luciaRecord ? 0 : -1;
 }
@@ -924,12 +992,29 @@ void fixGame(const Ped& p, Option action) {
 
 void perform(Option option, int choice, const Ped& ped) {
     switch (option) {
-    case Option::StorySaves: {
-        constexpr wchar_t library[] = L"https://github.com/Manixpcshot/vice-city-trainer#story-saves";
-        const auto opened = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", library, nullptr, nullptr, SW_SHOWNORMAL));
-        report(opened > 32 ? "Open Story Saves in Setup after closing VODKA" : "Could not open the story save guide");
+    case Option::StorySaves:
+        menu.storyReturnRow = menu.selected;
+        menu.storyOpen = true;
+        menu.selected = 0;
+        return;
+    case Option::StoryBrowse:
+        if (!storySaves::browse(menu.persian)) report("Could not open the save ZIP picker");
+        return;
+    case Option::StoryQueue: {
+        const auto& saves = storySaves::entries();
+        if (saves.empty()) report("Choose a save ZIP first");
+        else if (!storySaves::queue(saves[menu.storySave])) report("Save already queued or import in progress");
         return;
     }
+    case Option::StorySources: {
+        const auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open",
+            chapterUrls[menu.storyChapter], nullptr, nullptr, SW_SHOWNORMAL));
+        if (result <= 32) report("Could not open the story save guide");
+        return;
+    }
+    case Option::StoryResult:
+        report(storySaves::lastResult());
+        return;
     case Option::FixGame:
     case Option::RepairJason: fixGame(ped, option); return;
     case Option::AppearanceTools:
@@ -965,7 +1050,8 @@ void perform(Option option, int choice, const Ped& ped) {
     case Option::Cash: menu.cashOn = !menu.cashOn; return;
     default: break;
     }
-    if (!menu.appearanceTools && (option == Option::WearMandy || option == Option::NakedMandy)) return;
+    if (!menu.appearanceTools && (option == Option::WearMandy || option == Option::NakedMandy ||
+                                  option == Option::NakedLucia)) return;
     if (!canPlay(ped)) { report("Enter free roam first"); return; }
     if (option == Option::AddWeapon) {
         switch (weapons::addFromCatalog(ped, menu.pendingWeapon)) {
@@ -986,6 +1072,7 @@ void perform(Option option, int choice, const Ped& ped) {
     case Option::Jason: setProfile(0, choice); break;
     case Option::Lucia: setProfile(1, choice); break;
     case Option::SpawnCar: summonCar(ped, cars[choice]); break;
+    case Option::NakedLucia: stripLucia(ped); break;
     case Option::WearMandy:
     case Option::NakedMandy:
         applyMandy(ped, option == Option::NakedMandy);
@@ -1080,6 +1167,12 @@ std::string rowValue(Option option) {
         return util::fmt(stat < 2 ? "%d%%" : "%d/4", menu.fitnessValues[stat]);
     }
     switch (option) {
+    case Option::StorySources: return util::fmt(tr("Chapter %d"), menu.storyChapter + 1);
+    case Option::StoryQueue: {
+        const auto& saves = storySaves::entries();
+        if (saves.empty()) return "--";
+        return saves[menu.storySave].progress + "  " + saves[menu.storySave].slot;
+    }
     case Option::AppearanceTools: return menu.appearanceTools ? "ON" : "OFF";
     case Option::Health: return menu.healthOn ? "ON" : "OFF";
     case Option::Ammo: return menu.ammoOn ? "ON" : "OFF";
@@ -1244,7 +1337,10 @@ void drawMenu(float scale) {
         if (active) rect(menu.persian ? width - inset - 0.003f : inset, y, 0.003f, 0.057f, cyan);
         const float textX = menu.persian ? width - 0.029f : 0.029f;
         fitLabel(row.title, textX, y + 0.005f, 0.342f, 0.022f, white, menu.persian ? 2 : 0);
-        fitLabel(row.detail, textX, y + 0.033f, 0.342f, 0.014f, muted, menu.persian ? 2 : 0);
+        const auto& saves = storySaves::entries();
+        const auto* detail = row.id == Option::StoryQueue && !saves.empty() && !saves[menu.storySave].title.empty()
+            ? saves[menu.storySave].title.c_str() : row.detail;
+        fitLabel(detail, textX, y + 0.033f, 0.342f, 0.014f, muted, menu.persian ? 2 : 0);
 
         const auto value = rowValue(row.id);
         const bool on = value == "ON";
@@ -1259,6 +1355,7 @@ void drawMenu(float scale) {
     else {
         if (menu.page == 1 || menu.page == 5 || page.rows[menu.selected].id == Option::SpawnCar)
             hint = "TAB  Category     LEFT / RIGHT  Adjust     ENTER  Apply";
+        if (menu.storyOpen) hint = "LEFT / RIGHT  Choose     ENTER  Apply     ESC  Back";
         if (page.rows[menu.selected].id == Option::BuckMe) hint = "LEFT / RIGHT  Checking limit     ENTER  Fill     TAB  Category";
     }
     fitLabel(hint, menu.persian ? width - 0.021f : 0.021f, footer + 0.010f, width - 0.042f, 0.013f, muted, menu.persian ? 2 : 0);
@@ -1285,8 +1382,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.9: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.9: F8");
+    util::log("Vodka Trainer 0.10.10: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.10: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
@@ -1361,6 +1458,13 @@ void workerScript() {
     for (;;) {
         WAIT(0);
         if (!menu.supported) continue;
+        if (const char* status = storySaves::poll()) {
+            if (std::string_view(status) == "Choose a save and press Enter") {
+                menu.storySave = 0;
+                if (menu.storyOpen) menu.selected = 1;
+            }
+            report(status);
+        }
         if (menu.pending != Option::None) {
             const Option option = menu.pending;
             const int choice = menu.pendingValue;

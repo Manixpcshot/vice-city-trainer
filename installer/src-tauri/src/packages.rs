@@ -24,7 +24,7 @@ pub const BUNDLED: &[u8] = include_bytes!(env!("VICE_SETUP_PAYLOAD"));
 
 #[derive(Debug, serde::Serialize)]
 pub struct SetupError {
-    code: &'static str,
+    pub(crate) code: &'static str,
     detail: String,
 }
 

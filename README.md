@@ -44,12 +44,12 @@ The trainer reuses MIT-licensed code from [Kerosene](https://github.com/ACDevkit
 
 ## Story Saves
 
-Open **Story saves** in [Vice City Trainer Setup](https://github.com/Manixpcshot/vice-city-trainer/releases/latest). Choose a chapter to visit its publisher's download page. Close VODKA, select its installation folder in Setup, and choose a downloaded ZIP or the extracted folder containing `0` and `1`. Select a manual save, choose **Add to game**, then find the slot in **Load Game**. An occupied slot is protected. If VODKA uses a custom data directory, choose the title folder inside `7952987A/saves/<profile>/` via **Custom save profile**.
+In the game, open **F8 → Fix Game → Story Saves**. Choose a downloaded ZIP, select the manual save with Left or Right, then press Enter on **Add save to game**. You can queue several distinct slots. Once the trainer confirms a save is queued, close VODKA normally. The importer adds it to its original manual slot after the game process exits. Open **Load Game** the next time you launch VODKA, or check **Last save import** in the trainer. Occupied slots are protected.
 
-The Chapter 4 Company Cars link is a decoded source sample. The source documents conversion to an Xbox-format slot before import. The Chapter 5 link is a post-finale save.
+The ZIP must contain the paired Xbox-format Save Game Data and Save Game Header files, commonly named `0` and `1`. The chapter links open the original publishers. The chapter 4 Company Cars source requires Xbox conversion. The chapter 5 source is a post-finale save.
 
 ### سیوهای داستان
 
-در برنامهٔ نصب، **سیوهای داستان** را باز و چپتر را انتخاب کنید. ودکا را ببندید و پوشهٔ بازی را انتخاب کنید. بعد ZIP دانلودشده یا پوشهٔ استخراج‌شدهٔ حاوی فایل‌های `0` و `1` را بدهید، سیو موردنظر را انتخاب کنید و **افزودن به بازی** را بزنید. سیو در بخش بارگذاری بازی ظاهر می‌شود. اگر شمارهٔ جایگاه از قبل پر باشد، افزودن متوقف می‌شود. برای مسیر سفارشی ودکا، در **پروفایل سیو سفارشی** پوشهٔ عنوان بازی را داخل `7952987A/saves/<profile>/` انتخاب کنید.
+داخل بازی مسیر **F8 ← ترمیم بازی ← سیوهای داستان** را باز کنید. ZIP را انتخاب کنید و با چپ و راست سیو دستی را پیدا کنید. روی **افزودن سیو به بازی**، Enter بزنید. بعد از نمایش پیام صف، از ودکا عادی خارج شوید. سیو پس از بسته‌شدن بازی به شمارهٔ جایگاه اصلی خودش اضافه می‌شود. در اجرای بعدی از منوی بارگذاری بازی استفاده کنید یا نتیجه را در **آخرین نتیجهٔ افزودن سیو** ببینید. جایگاه پر محافظت می‌شود.
 
-سیو Company Cars چپتر ۴ مثال رمزگشایی‌شده است و قبل از افزودن به تبدیل ایکس‌باکس نیاز دارد. سیو چپتر ۵ مربوط به بعد از پایان داستان است.
+آرشیو باید جفت فایل سیو ایکس‌باکس را داشته باشد که معمولاً `0` و `1` نام دارند. لینک چپتر ۴ مثال Company Cars است و به تبدیل ایکس‌باکس نیاز دارد. سیو چپتر ۵ مربوط به بعد از پایان داستان است.

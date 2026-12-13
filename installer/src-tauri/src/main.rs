@@ -4,7 +4,6 @@
 )]
 
 mod packages;
-mod story_saves;
 mod webview;
 
 use std::path::Path;
@@ -67,67 +66,6 @@ async fn remove_mod(path: String) -> Result<bool, SetupError> {
         .map_err(task_error)?
 }
 
-#[tauri::command]
-async fn browse_story(app: tauri::AppHandle, kind: String, persian: bool) -> Result<Option<String>, SetupError> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let title = match (kind.as_str(), persian) {
-            ("zip", true) => "فایل ZIP سیو را انتخاب کنید",
-            ("zip", false) => "Choose the story save ZIP",
-            ("profile", true) => "پوشهٔ پروفایل سیو ودکا را انتخاب کنید",
-            ("profile", false) => "Choose the VODKA save-profile folder",
-            (_, true) => "پوشهٔ فایل‌های ۰ و ۱ سیو را انتخاب کنید",
-            (_, false) => "Choose the folder containing save files 0 and 1",
-        };
-        let picker = app.dialog().file().set_title(title);
-        let picked = if kind == "zip" {
-            picker.add_filter("ZIP", &["zip"]).blocking_pick_file()
-        } else {
-            picker.blocking_pick_folder()
-        };
-        picked.and_then(|path| path.into_path().ok()).map(|path| path.to_string_lossy().into_owned())
-    }).await.map_err(task_error)
-}
-
-#[tauri::command]
-async fn list_story(source: String) -> Result<Vec<story_saves::SaveChoice>, SetupError> {
-    tauri::async_runtime::spawn_blocking(move || story_saves::choices(Path::new(&source)))
-        .await.map_err(task_error)?
-}
-
-#[tauri::command]
-async fn import_story(path: String, profile: Option<String>, source: String, choice: usize) -> Result<String, SetupError> {
-    tauri::async_runtime::spawn_blocking(move || {
-        story_saves::add(Path::new(&path), profile.as_deref().map(Path::new), Path::new(&source), choice)
-    }).await.map_err(task_error)?
-}
-
-#[tauri::command]
-fn story_catalog() -> Result<serde_json::Value, SetupError> {
-    serde_json::from_str(include_str!("../../ui/story-catalog.json")).map_err(task_error)
-}
-
-#[tauri::command]
-fn open_story_source(index: usize) -> Result<(), SetupError> {
-    let catalog = story_catalog()?;
-    let url = catalog.get(index).and_then(|entry| entry["url"].as_str())
-        .ok_or_else(|| SetupError::detail("save_format", "Unknown story catalog entry"))?;
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::UI::Shell::ShellExecuteW;
-        let url: Vec<u16> = url.encode_utf16().chain([0]).collect();
-        let result = unsafe {
-            ShellExecuteW(std::ptr::null_mut(), std::ptr::null(), url.as_ptr(),
-                std::ptr::null(), std::ptr::null(), 1)
-        };
-        if result as isize <= 32 {
-            return Err(SetupError::detail("io", "Could not open source in the browser"));
-        }
-    }
-    #[cfg(not(windows))]
-    std::process::Command::new("xdg-open").arg(url).spawn().map_err(task_error)?;
-    Ok(())
-}
-
 fn task_error(error: impl std::fmt::Display) -> SetupError {
     SetupError::detail("io", error)
 }
@@ -150,13 +88,6 @@ fn cli(args: &[std::ffi::OsString]) -> Result<(), SetupError> {
         [command, path] if command == "--remove" => {
             println!("{}", packages::uninstall(Path::new(path))?);
         }
-        [command, source] if command == "--list-saves" => {
-            println!("{}", serde_json::to_string(&story_saves::choices(Path::new(source))?).map_err(task_error)?);
-        }
-        [command, path, source, choice] if command == "--add-save" => {
-            let choice = choice.to_string_lossy().parse().map_err(task_error)?;
-            println!("{}", story_saves::add(Path::new(path), None, Path::new(source), choice)?);
-        }
         [command, path] if command == "--status" => {
             let state = packages::state(Path::new(path))?;
             println!("{}", serde_json::to_string(&state).map_err(task_error)?);
@@ -164,7 +95,7 @@ fn cli(args: &[std::ffi::OsString]) -> Result<(), SetupError> {
         _ => {
             return Err(SetupError::detail(
                 "arguments",
-                "Use --verify, --offline, --online, --remove, --status, --list-saves or --add-save.",
+                "Use --verify, or --offline, --online, --remove, or --status with a folder.",
             ))
         }
     }
@@ -195,12 +126,7 @@ fn main() -> ExitCode {
             browse_folder,
             inspect,
             install_mod,
-            remove_mod,
-            browse_story,
-            list_story,
-            import_story,
-            story_catalog,
-            open_story_source
+            remove_mod
         ])
         .run(tauri::generate_context!())
     {

@@ -88,7 +88,7 @@ try {
         $env:VICE_SETUP_PAYLOAD = $payload
         $env:VICE_WEBVIEW_SHA256 = (Get-FileHash -LiteralPath $runtimeFile.FullName -Algorithm SHA256).Hash
         $env:VICE_WEBVIEW_BOOTSTRAP_SHA256 = (Get-FileHash -LiteralPath $bootstrapperFile.FullName -Algorithm SHA256).Hash
-        & cargo build --locked --release --target-dir target
+        & cargo build --locked --release --target-dir target --bin vice-city-trainer-setup
         if ($LASTEXITCODE) { throw 'Installer compilation failed' }
         Copy-Item -LiteralPath 'target/release/vice-city-trainer-setup.exe' -Destination $setup -Force
         Copy-Item -LiteralPath 'target/release/vice-city-trainer-setup.exe' -Destination $offlineSetup -Force

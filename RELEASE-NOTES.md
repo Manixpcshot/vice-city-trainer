@@ -1,3 +1,13 @@
+## 0.10.10
+
+- The Story Saves library is now under Fix Game in the F8 trainer. Queue a downloaded Xbox manual save in the game and quit VODKA to commit the import. The installer remains for mod installation and removal.
+- Naked Lucia is a manual outfit action while controlling the original Lucia. It checks the base body and runs only on demand.
+
+## ۰٫۱۰٫۱۰
+
+- سیوهای داستان به منوی F8، بخش ترمیم بازی منتقل شدند. سیو دستی ایکس‌باکس را در بازی به صف اضافه کنید و از ودکا خارج شوید تا ثبت شود. برنامهٔ نصب برای نصب و حذف مود است.
+- گزینهٔ برداشتن لباس لوسیا هنگام کنترل لوسیای اصلی به‌صورت دستی اجرا می‌شود و بدن پایه را بررسی می‌کند.
+
 ## 0.10.9
 
 - Browse the Story Saves catalog by chapter in Setup. Download from the original publishers and add an Xbox-format manual save from a ZIP or extracted folder while VODKA is closed.
