@@ -40,3 +40,16 @@ To release an update, bump `VERSION`, commit and push the source, then push a ma
 ## Credits
 
 The trainer reuses MIT-licensed code from [Kerosene](https://github.com/ACDevkit/Kerosene). The bundled ViceHook Binaries are from its pinned larp distribution. See [licenses](licenses), including the KLVS and Z-ROX attribution. The setup backdrop is original AI-generated art with a neon Florida setting. The project is independent of Rockstar Games and includes no game files.
+
+
+## Story Saves
+
+Open **Story saves** in [Vice City Trainer Setup](https://github.com/Manixpcshot/vice-city-trainer/releases/latest). Choose a chapter to visit its publisher's download page. Close VODKA, select its installation folder in Setup, and choose a downloaded ZIP or the extracted folder containing `0` and `1`. Select a manual save, choose **Add to game**, then find the slot in **Load Game**. An occupied slot is protected. If VODKA uses a custom data directory, choose the title folder inside `7952987A/saves/<profile>/` via **Custom save profile**.
+
+The Chapter 4 Company Cars link is a decoded source sample. The source documents conversion to an Xbox-format slot before import. The Chapter 5 link is a post-finale save.
+
+### سیوهای داستان
+
+در برنامهٔ نصب، **سیوهای داستان** را باز و چپتر را انتخاب کنید. ودکا را ببندید و پوشهٔ بازی را انتخاب کنید. بعد ZIP دانلودشده یا پوشهٔ استخراج‌شدهٔ حاوی فایل‌های `0` و `1` را بدهید، سیو موردنظر را انتخاب کنید و **افزودن به بازی** را بزنید. سیو در بخش بارگذاری بازی ظاهر می‌شود. اگر شمارهٔ جایگاه از قبل پر باشد، افزودن متوقف می‌شود. برای مسیر سفارشی ودکا، در **پروفایل سیو سفارشی** پوشهٔ عنوان بازی را داخل `7952987A/saves/<profile>/` انتخاب کنید.
+
+سیو Company Cars چپتر ۴ مثال رمزگشایی‌شده است و قبل از افزودن به تبدیل ایکس‌باکس نیاز دارد. سیو چپتر ۵ مربوط به بعد از پایان داستان است.

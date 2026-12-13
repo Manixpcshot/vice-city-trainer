@@ -102,3 +102,15 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); width
   .artwork { min-height: 110px; flex-direction: row; align-items: flex-end; border-inline-end: 0; border-bottom: 1px solid #6f426c; }
   .workspace { padding: 20px; }
 }
+.switch { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#story-options h2 { font-size: 15px; margin: 0 0 9px; }
+.chapter-filters, .story-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
+.chapter-filters button { border: 1px solid var(--line); background: #26172c; color: var(--muted); border-radius: 8px; padding: 6px 9px; }
+.chapter-filters button[aria-pressed="true"] { border-color: var(--accent); color: #ffe6f4; background: #512e4c; }
+.story-sources { display: grid; gap: 5px; max-height: 146px; overflow-y: auto; margin-bottom: 10px; }
+.story-source { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; color: #fff3fa; background: #26172c; text-align: start; }
+.story-source:hover { border-color: var(--accent); }
+.story-source span { color: var(--teal); font-size: 10px; }
+.story-hint, .story-path { color: var(--muted); font-size: 12px; line-height: 1.5; margin-bottom: 8px; overflow-wrap: anywhere; }
+.story-controls .secondary { min-height: 35px; padding-inline: 8px; font-size: 12px; }
+#story-choice { display: block; width: 100%; margin-top: 6px; font: inherit; background: #211427; color: #fff3fa; border: 1px solid var(--line); border-radius: 8px; padding: 7px; }

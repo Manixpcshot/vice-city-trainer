@@ -1,3 +1,13 @@
+## 0.10.9
+
+- Browse the Story Saves catalog by chapter in Setup. Download from the original publishers and add an Xbox-format manual save from a ZIP or extracted folder while VODKA is closed.
+- The importer verifies the two save blobs and preserves the save’s original manual slot. It stops if that slot is occupied. The in-game Fix Game tab links to the save library guide.
+
+## ۰٫۱۰٫۹
+
+- در بخش سیوهای داستان برنامهٔ نصب، منابع را براساس چپتر ببینید و سیو دستی ایکس‌باکس را از ZIP یا پوشهٔ استخراج‌شده اضافه کنید. هنگام افزودن، ودکا باید بسته باشد.
+- برنامه مطابقت فایل‌های سیو را بررسی می‌کند. سیو شمارهٔ جایگاه اصلی خودش را نگه می‌دارد و اگر جایگاه پر باشد، افزودن متوقف می‌شود. در تب ترمیم بازی به راهنمای کتابخانه دسترسی دارید.
+
 ## 0.10.8
 
 - Mandy and Naked Mandy are the only appearance changes in the trainer. They are manual options for Lucia. The trainer starts with appearance changes disabled.

@@ -69,7 +69,7 @@ fn is_reparse(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
-fn validate_path(path: &Path, expect_dir: bool) -> Result<()> {
+pub(crate) fn validate_path(path: &Path, expect_dir: bool) -> Result<()> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if is_reparse(&metadata) || metadata.is_dir() != expect_dir => {
             Err(SetupError::detail("path", path.display()))
@@ -359,7 +359,7 @@ fn game_running(_: &Path) -> bool {
     false
 }
 
-fn ready_for_change(path: &Path) -> Result<PathBuf> {
+pub(crate) fn ready_for_change(path: &Path) -> Result<PathBuf> {
     let root = vodka_folder(path)?;
     if game_running(&root) {
         return Err(SetupError::new("running"));

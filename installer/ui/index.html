@@ -30,6 +30,7 @@
       <div class="switch" role="group" data-label="actions" aria-label="Mod actions">
         <button type="button" data-action="install" aria-pressed="true"><span class="symbol" aria-hidden="true">↓</span><span data-text="install">Install mod</span></button>
         <button type="button" data-action="remove" aria-pressed="false"><span class="symbol" aria-hidden="true">−</span><span data-text="remove">Uninstall mod</span></button>
+        <button type="button" data-action="story" aria-pressed="false"><span class="symbol" aria-hidden="true">＋</span><span data-text="story">Story saves</span></button>
       </div>
       <form id="setup">
         <label for="path" data-text="folder">VODKA folder</label>
@@ -58,6 +59,20 @@
           <p data-text="removeInfo">Your saves, trainer settings and shared mod loader stay in place.</p>
           <label class="confirm"><input type="checkbox" id="confirm"><span data-text="confirm">I want to uninstall Vice City Trainer.</span></label>
         </div>
+        <section id="story-options" hidden aria-labelledby="story-legend">
+          <h2 id="story-legend" data-text="storyCatalog">Chapter downloads</h2>
+          <div id="story-chapters" class="chapter-filters" role="group" data-label="storyCatalog"></div>
+          <div id="story-sources" class="story-sources"></div>
+          <p class="story-hint" data-text="storyHelp">Close VODKA. Choose a downloaded ZIP or the folder that contains the save files 0 and 1.</p>
+          <div class="story-controls">
+            <button type="button" id="story-zip" class="secondary" data-text="storyZip">Choose ZIP</button>
+            <button type="button" id="story-folder" class="secondary" data-text="storyFolder">Extracted folder</button>
+            <button type="button" id="story-profile" class="secondary" data-text="storyProfile">Custom save profile</button>
+          </div>
+          <div id="story-target" class="story-path" dir="ltr" hidden></div>
+          <label for="story-choice" id="story-choice-label" data-text="storyPick" hidden>Save to add</label>
+          <select id="story-choice" hidden dir="auto"></select>
+        </section>
         <div class="bottom">
           <button type="submit" id="submit" class="primary" data-text="install" disabled>Install mod</button>
           <p id="result" class="result" role="status" aria-live="polite"></p>

@@ -2,6 +2,8 @@
 #include "kerosene.h"
 #include "trainer_locale.h"
 
+#include <shellapi.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -10,6 +12,8 @@
 #include <iterator>
 #include <map>
 #include <string_view>
+
+#pragma comment(lib, "shell32.lib")
 
 HMODULE g_module = nullptr;
 extern bool g_unloaded;
@@ -21,7 +25,7 @@ constexpr DWORD kMenuKey = VK_F8;
 enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
     SpawnCar, Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe,
-    AppearanceTools, WearMandy, NakedMandy, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon
+    AppearanceTools, WearMandy, NakedMandy, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves
 };
 
 struct Row { Option id; const char* title; const char* detail; };
@@ -75,7 +79,8 @@ constexpr Row fitnessRows[] = {
 
 constexpr Row fixRows[] = {
     {Option::FixGame, "Restore Game", "Restore Jason and Lucia, keep money"},
-    {Option::RepairJason, "Repair Jason's Live Appearance", "Restore Jason's body and outfit during gameplay"}
+    {Option::RepairJason, "Repair Jason's Live Appearance", "Restore Jason's body and outfit during gameplay"},
+    {Option::StorySaves, "Story Saves", "Open the companion save library"}
 };
 
 struct CarChoice { const char* label; const char* model; uint32_t preset = 0; };
@@ -919,6 +924,12 @@ void fixGame(const Ped& p, Option action) {
 
 void perform(Option option, int choice, const Ped& ped) {
     switch (option) {
+    case Option::StorySaves: {
+        constexpr wchar_t library[] = L"https://github.com/Manixpcshot/vice-city-trainer#story-saves";
+        const auto opened = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", library, nullptr, nullptr, SW_SHOWNORMAL));
+        report(opened > 32 ? "Open Story Saves in Setup after closing VODKA" : "Could not open the story save guide");
+        return;
+    }
     case Option::FixGame:
     case Option::RepairJason: fixGame(ped, option); return;
     case Option::AppearanceTools:
@@ -1274,8 +1285,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.8: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.8: F8");
+    util::log("Vodka Trainer 0.10.9: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.9: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
