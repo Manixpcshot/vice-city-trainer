@@ -202,6 +202,34 @@ void tickNitro(double now) {
 }
 }  // namespace
 
+std::vector<uint32_t> capturePaint(const Vehicle& v) {
+    std::vector<uint32_t> paint(std::size(kPaintSlots));
+    for (size_t i = 0; i < paint.size(); ++i) {
+        const auto item = readSlot(v, kPaintSlots[i]);
+        if (item > 0) paint[i] = uint32_t(item);
+    }
+    return paint;
+}
+
+bool restorePaint(const Vehicle& v, const std::vector<uint32_t>& paint) {
+    if (std::none_of(paint.begin(), paint.end(), [](uint32_t item) { return item != 0; })) return true;
+    if (!natives() || !game::exists(v)) return false;
+    const auto& catalog = vmods::paints();
+    const auto slots = std::min(paint.size(), std::size(kPaintSlots));
+    for (size_t i = 0; i < slots; ++i) {
+        if (!paint[i] || readSlot(v, kPaintSlots[i]) == paint[i]) continue;
+        const auto match = std::find_if(catalog.begin(), catalog.end(), [&](const vmods::PaintItem& item) {
+            return item.slot == kPaintSlots[i] && item.item == paint[i];
+        });
+        if (match != catalog.end()) put(v, kPaintSlots[i], paint[i], "garage paint");
+    }
+    WAIT(450);
+    if (!game::exists(v)) return false;
+    for (size_t i = 0; i < slots; ++i)
+        if (paint[i] && readSlot(v, kPaintSlots[i]) != paint[i]) return false;
+    return true;
+}
+
 // Built once, linked from Vehicle.
 int buildMenu(const std::function<void(ui::Menu&)>& afterPaint) {
     static int s_id = -1;

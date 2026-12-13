@@ -1,3 +1,15 @@
+## 0.10.4
+
+- Replacement looks apply for the current game run. At the next launch, the trainer recovers affected story characters once gameplay has settled, and waits for parked characters to load normally.
+- The Cars tab has 25 choices, including six custom and special presets.
+- Register, respawn, and clear cars in the six-slot trainer garage. Cars with trackers can be saved. The trainer saves supported presets and paint in its own data file.
+
+## ۰٫۱۰٫۴
+
+- ظاهرهای جایگزین مختص اجرای فعلی بازی هستند. در اجرای بعدی، ترینر بعد از پایدار شدن بازی ظاهر داستانی را ترمیم می‌کند و منتظر بارگذاری عادی شخصیت خارج از صحنه می‌ماند.
+- تب خودرو ۲۵ گزینه دارد، از جمله شش نسخهٔ کاستوم و ویژه.
+- ثبت، آوردن و حذف خودرو در گاراژ شش‌جایگاهی ترینر. خودروی ردیاب‌دار هم ثبت می‌شود. رنگ و پریست‌های قابل بازیابی در فایل دادهٔ ترینر ذخیره می‌شوند.
+
 ## 0.10.3
 
 - Fix Game rebuilds invisible or damaged story bodies and checks that the head and body can render. The recovery uses the character's own story model and default look when the old outfit cannot be trusted.

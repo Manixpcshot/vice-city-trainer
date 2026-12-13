@@ -20,7 +20,7 @@ namespace {
 constexpr DWORD kMenuKey = VK_F8;
 enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
-    SpawnCar, Repair, Fuel, RemoveTracker, Cash, Bag, BuckMe, StripLucia, DressLucia,
+    SpawnCar, Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe, StripLucia, DressLucia,
     OpenMandy, OpenVicki, OpenRaul, WearLook, NakedMandy, NakedVicki, SyncShop, RestoreLook, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon
 };
 
@@ -45,7 +45,10 @@ constexpr Row carRows[] = {
     {Option::SpawnCar, "Spawn Vehicle", "Choose a model with left / right"},
     {Option::Repair, "Repair Vehicle", "Fix your current vehicle"},
     {Option::Fuel, "Refuel Vehicle", "Fill the current vehicle's tank"},
-    {Option::RemoveTracker, "Remove Vehicle Tracker", "Remove the tracker from the car you're in"}
+    {Option::RemoveTracker, "Remove Vehicle Tracker", "Remove the tracker from the car you're in"},
+    {Option::RegisterCar, "Register in Trainer Garage", "Save the current car, even with a tracker"},
+    {Option::SpawnSavedCar, "Spawn Registered Car", "Left / right to pick a trainer garage slot"},
+    {Option::RemoveSavedCar, "Clear Trainer Garage Slot", "Left / right to choose the slot to clear"}
 };
 constexpr Row moneyRows[] = {
     {Option::Cash, "Unlimited Cash", "Refill pocket cash after purchases"},
@@ -91,11 +94,17 @@ constexpr Row fixRows[] = {
     {Option::FixGame, "Restore Game", "Restore Jason and Lucia, keep money"}
 };
 
-struct CarChoice { const char* label; const char* model; };
+struct CarChoice { const char* label; const char* model; uint32_t preset = 0; };
 constexpr CarChoice cars[] = {
     {"Tempesta", "tempesta"}, {"Thrax", "thrax"}, {"Emerus", "emerus"},
     {"Furia", "furia"}, {"Zorrusso", "zorrusso"}, {"Banshee", "banshee"},
-    {"Comet Retro", "cometretro"}
+    {"Comet Retro", "cometretro"}, {"Vitello", "vitello"}, {"Growler", "growler"}, {"Itali RSX", "italirsx"},
+    {"Cheetah Classic", "cheetah2"}, {"Infernus Classic", "infernus2"}, {"Dominator", "dominator9"},
+    {"Buffalo STX", "buffalo6"}, {"Sultan", "sultan"}, {"Carbonizzare", "carbonizzare"},
+    {"Jugular", "jugular"}, {"Vectre", "vectre"}, {"Gauntlet", "gauntlet4"},
+    {"Tempesta Wrapped", "tempesta", 0x015C91B5u}, {"Tempesta Black", "tempesta", 0x691E2C3Bu},
+    {"Coquette Wrapped", "coquette4", 0x5D4BA9DEu}, {"Police Coquette", "coquette4", 0x5E3E0034u},
+    {"Police Buffalo", "buffalo6", 0x845C4327u}, {"Military Patriot", "patriot3", 0x17F1455Eu}
 };
 
 struct Page { const char* label; const Row* rows; int count; };
@@ -172,6 +181,7 @@ struct MenuState {
     int armorySelected = 0;
     int checkingTier = 0;
     int selectedCar = 0;
+    int garageSlot = 0;
     int relationship = 50;
     int wanted = 0;
     int lockedWanted = 0;
@@ -190,6 +200,7 @@ Ped ammoPed;
 BOOL previousDamageable = TRUE;
 Vehicle protectedVehicle;
 Vehicle lastSpawned;
+uint32_t lastSpawnedPreset = 0;
 BOOL vehicleDamageable = TRUE;
 BOOL vehicleTyresBurst = TRUE;
 
@@ -315,6 +326,8 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
         } else if (option == Option::SpawnCar) {
             const int count = std::size(cars);
             menu.selectedCar = (menu.selectedCar + step + count) % count;
+        } else if (option == Option::SpawnSavedCar || option == Option::RemoveSavedCar) {
+            menu.garageSlot = (menu.garageSlot + step + trainerGarage::capacity) % trainerGarage::capacity;
         } else if (option == Option::WantedLevel || option == Option::WantedLock) {
             menu.wanted = std::clamp(menu.wanted + step, 0, 5);
         } else if (option == Option::Relationship) {
@@ -338,6 +351,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
             if (profile) menu.pendingValue = menu.profile[who];
             else if (option == Option::BuckMe) menu.pendingValue = menu.checkingTier;
             else if (option == Option::SpawnCar) menu.pendingValue = menu.selectedCar;
+            else if (option == Option::SpawnSavedCar || option == Option::RemoveSavedCar) menu.pendingValue = menu.garageSlot;
             else if (option == Option::Relationship) menu.pendingValue = menu.relationship;
             else if (option == Option::WantedLevel || option == Option::WantedLock) menu.pendingValue = menu.wanted;
             else if (stat >= 0) menu.pendingValue = menu.fitnessValues[stat];
@@ -571,27 +585,83 @@ bool spawnPoint(const Ped& ped, Vector3& position, float& heading) {
     return false;
 }
 
-void summonCar(const Ped& ped, const CarChoice& choice) {
-    const uint64_t model = util::modelKey(choice.model);
+Vehicle summonModel(const Ped& ped, uint64_t model, const char* label) {
     Vector3 pos{};
     float heading = 0;
     if (!spawnPoint(ped, pos, heading)) {
         report("No usable road or clear ground near the player");
-        return;
+        return {};
     }
     Vehicle result{};
     std::string why;
     if (!vspawn::vehicle(model, pos, heading, &result, &why) &&
         !spawnVehicle(model, pos, heading, &result)) {
-        util::log("Vice City Trainer: %s spawn failed: %s", choice.label, why.c_str());
+        util::log("Vice City Trainer: %s spawn failed: %s", label, why.c_str());
         report("Vehicle spawn rejected; see ViceHook.log");
-        return;
+        return {};
     }
-    if (!game::exists(result)) { report("Could not confirm the car spawned"); return; }
+    if (!game::exists(result)) { report("Could not confirm the car spawned"); return {}; }
     lastSpawned = result;
+    lastSpawnedPreset = 0;
     if (nativeExists(0x37B27ED0E86B4B03ull)) ENTITY::SET_ENTITY_VISIBLE(result, TRUE);
     if (nativeExists(0xFE1F80AD8D9CCCDAull)) VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(result, FALSE, 0, FALSE);
+    return result;
+}
+
+void summonCar(const Ped& ped, const CarChoice& choice) {
+    const Vehicle car = summonModel(ped, util::modelKey(choice.model), choice.label);
+    if (!car.valid()) return;
+    if (choice.preset) {
+        if (!vpresets::applyKeepingBody(car, choice.preset)) {
+            report("Base car spawned; custom preset unavailable");
+            return;
+        }
+        lastSpawnedPreset = choice.preset;
+    }
     report(util::fmt(tr("%s spawned"), choice.label));
+}
+
+void garageAction(Option option, int choice, const Ped& ped) {
+    using trainerGarage::Result;
+    if (option == Option::RegisterCar) {
+        const Vehicle v = currentVehicle(ped);
+        if (!game::exists(v)) { report("Get into a vehicle first"); return; }
+        int slot = -1;
+        switch (trainerGarage::save(v, v == lastSpawned ? lastSpawnedPreset : 0, &slot)) {
+        case Result::Saved: report(util::fmt(tr("Saved to trainer garage slot %d"), slot + 1)); break;
+        case Result::AlreadySaved: report(util::fmt(tr("Car already saved in slot %d"), slot + 1)); break;
+        case Result::Full: report("Trainer garage full. Clear a slot first."); break;
+        case Result::WriteFailed: report("Could not write trainer garage data"); break;
+        default: report("Could not read the current car"); break;
+        }
+        return;
+    }
+    const auto saved = trainerGarage::get(choice);
+    if (!saved.model) { report("Trainer garage slot is empty"); return; }
+    if (option == Option::RemoveSavedCar) {
+        if (trainerGarage::remove(choice) == Result::Saved) report("Trainer garage slot cleared");
+        else report("Could not write trainer garage data");
+        return;
+    }
+    const Vehicle v = summonModel(ped, saved.model, saved.setup.name.c_str());
+    if (!v.valid()) return;
+    bool presetOk = true;
+    if (saved.setup.preset) {
+        presetOk = vpresets::applyKeepingBody(v, saved.setup.preset);
+        if (presetOk) lastSpawnedPreset = saved.setup.preset;
+    } else if (!saved.setup.items.empty()) {
+        const auto parts = vpresets::items(v);
+        if (!std::is_permutation(parts.begin(), parts.end(), saved.setup.items.begin(), saved.setup.items.end())) {
+            std::vector<uint32_t> safe;
+            for (const auto preset : saved.setup.presets)
+                if (!vpresets::bodyless(preset)) safe.push_back(preset);
+            lastSpawnedPreset = vpresets::matchParts(v, safe, saved.setup.items);
+            presetOk = lastSpawnedPreset != 0;
+            if (!presetOk && !safe.empty()) vpresets::applyKeepingBody(v, safe.front());
+        }
+    }
+    const bool paintOk = vcustom::restorePaint(v, saved.paint);
+    report(presetOk && paintOk ? "Registered car spawned" : "Car spawned; some custom parts could not be restored");
 }
 
 bool controlsStory(const Ped& ped, uint32_t character) {
@@ -1017,6 +1087,11 @@ void perform(Option option, int choice, const Ped& ped) {
         report("Tracker removal requested");
         break;
     }
+    case Option::RegisterCar:
+    case Option::SpawnSavedCar:
+    case Option::RemoveSavedCar:
+        garageAction(option, choice, ped);
+        break;
     case Option::Repair:
     case Option::Fuel: {
         const Vehicle car = currentVehicle(ped);
@@ -1084,6 +1159,12 @@ std::string rowValue(Option option) {
     case Option::WantedLock: return menu.wantedLock ? "ON" : "OFF";
     case Option::Relationship: return util::fmt("%d/100", menu.relationship);
     case Option::SpawnCar: return cars[menu.selectedCar].label;
+    case Option::RegisterCar: return util::fmt("%d / %d", trainerGarage::count(), trainerGarage::capacity);
+    case Option::SpawnSavedCar:
+    case Option::RemoveSavedCar: {
+        const auto& car = trainerGarage::get(menu.garageSlot);
+        return util::fmt("%d. %s", menu.garageSlot + 1, car.model ? car.setup.name.c_str() : tr("Empty slot"));
+    }
     case Option::Jason: return menu.profileLoaded ? profileNames[menu.profile[0]] : "--";
     case Option::Lucia: return menu.profileLoaded ? profileNames[menu.profile[1]] : "--";
     default: return "ENTER";
@@ -1274,8 +1355,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.3: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.3: F8");
+    util::log("Vodka Trainer 0.10.4: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.4: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
@@ -1347,7 +1428,7 @@ void interfaceScript() {
 void workerScript() {
     ULONGLONG nextCash = 0;
     ULONGLONG recoveryCheck = 0, recoverySince = 0;
-    Ped recoveryPed, attemptedRecovery;
+    Ped recoveryPed;
     for (;;) {
         WAIT(0);
         if (!menu.supported) continue;
@@ -1360,21 +1441,21 @@ void workerScript() {
             menu.busy = false;
         }
         const auto now = GetTickCount64();
-        if (now >= recoveryCheck && wearlook::recoveryQueued()) {
+        if (now >= recoveryCheck) {
             recoveryCheck = now + 250;
             const Ped ped = game::me();
-            if (!canPlay(ped) || !wearlook::recoveryCurrent()) {
-                recoveryPed = attemptedRecovery = {};
+            if (!wearlook::startupRecoveryReady() || !canPlay(ped)) {
+                recoveryPed = {};
             } else if (recoveryPed != ped || jobs::busy() || currentVehicle(ped).valid()) {
                 recoveryPed = ped;
                 recoverySince = now;
-            } else if (attemptedRecovery != ped && now >= recoverySince + 1250) {
-                attemptedRecovery = ped;
+            } else if (now >= recoverySince + 3000) {
+                recoveryPed = {};
                 menu.busy = true;
                 std::string why;
-                if (wearlook::restoreWardrobeInPlace(&why)) report("Queued appearance restored");
+                if (wearlook::restoreStartupLooks(&why)) report("Story appearance restored after restart");
                 else {
-                    util::log("Queued appearance recovery: %s", why.c_str());
+                    util::log("Startup appearance recovery: %s", why.c_str());
                     report("Use Fix Game to finish restoring this character.");
                 }
                 menu.busy = false;

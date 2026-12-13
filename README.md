@@ -19,6 +19,10 @@ The standard bilingual setup includes the small Microsoft WebView2 bootstrapper.
 
 Open the **Armory** tab with Tab. Use Left/Right for categories, Up/Down to select, Page Up/Page Down to jump through the list, and Enter to add the selected item without replacing a carried weapon. The catalog lists the entries from the game's weapon table that the running build accepts as weapons. The preview has a built-in illustration for every category. For individual artwork, put a PNG named after the eight-digit uppercase hexadecimal weapon hash in the trainer data folder under `weapon-images` before starting the game.
 
+## Trainer garage
+
+Open **Cars** and choose **Register in Trainer Garage** while seated in a vehicle. The trainer has six persistent slots. Choose one with Left/Right on **Spawn Registered Car** or **Clear Trainer Garage Slot**. Registration includes tracked cars and stores their model, supported preset, and paint. This garage uses the trainer's own data file. For story-mode vehicle ownership and property storage, use the game's registration flow.
+
 ## What's in 0.8.0
 
 - **Fix Game → Restore Game** disables active trainer effects, cancels pending tracker changes, turns off saved donor appearances and requests one in-place wardrobe restore for the character you control. It leaves balances and cash settings alone. Wanted, relationship, criminal profile and fitness changes can be rolled back when their original values were recorded in the current trainer session.

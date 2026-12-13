@@ -95,6 +95,7 @@ struct Back {
     std::vector<uint32_t> chosen;     // clothes, accessories and hair you put on since (an outfit): never the look's to take off
 };
 Back g_back[2];
+bool g_startupRecovery[2]{};
 double g_backNext = 0;
 
 const char* whoName(int w) { return w == 1 ? "Jason" : "Lucia"; }
@@ -104,11 +105,13 @@ void load() {
     g_loaded = true;
     util::Ini ini;
     ini.load(path());
+    bool previousLook[2]{};
     for (int w = 0; w < 2; ++w) {
         const std::string k = w ? "jason" : "lucia";
         g_st[w].model = strtoull(ini.get(k + "_model").c_str(), nullptr, 16);
         g_st[w].look = ini.geti(k + "_look", 0);
-        g_st[w].on = g_st[w].model && ini.geti(k + "_on", 0) != 0;
+        previousLook[w] = g_st[w].model && ini.geti(k + "_on", 0) != 0;
+        g_st[w].on = false;  // Donor looks are only active in the process that applied them.
     }
     g_keep = ini.geti("keep", 1) != 0;
     g_match = ini.geti("match", 1) != 0;
@@ -151,8 +154,9 @@ void load() {
         g_back[w].base = items(k + "_base");
         g_back[w].before = pieces(k + "_before");
         g_back[w].restored = ini.geti(k + "_restored", 0) != 0;
-        g_back[w].recoveryPending = ini.geti(k + "_recovery_pending",
-            g_st[w].model && !g_back[w].restored && !g_st[w].on ? 1 : 0) != 0;
+        g_back[w].recoveryPending = previousLook[w] || ini.geti(k + "_recovery_pending",
+            g_st[w].model && !g_back[w].restored ? 1 : 0) != 0;
+        g_startupRecovery[w] = g_back[w].recoveryPending;
         g_back[w].self = pieces(k + "_self");
         g_back[w].chosen = items(k + "_chosen");
     }
@@ -170,7 +174,7 @@ void save() {
         const std::string k = w ? "jason" : "lucia";
         ini.set(k + "_model", g_st[w].model ? util::fmt("%016llX", (unsigned long long)g_st[w].model) : "");
         ini.seti(k + "_look", g_st[w].look);
-        ini.seti(k + "_on", g_st[w].on ? 1 : 0);
+        ini.seti(k + "_on", 0);
     }
     ini.seti("keep", g_keep ? 1 : 0);
     ini.seti("match", g_match ? 1 : 0);
@@ -191,7 +195,7 @@ void save() {
         ini.set(k + "_base", list(g_back[w].base));
         ini.set(k + "_before", snapList(g_back[w].before));
         ini.seti(k + "_restored", g_back[w].restored ? 1 : 0);
-        ini.seti(k + "_recovery_pending", g_back[w].recoveryPending ? 1 : 0);
+        ini.seti(k + "_recovery_pending", g_back[w].recoveryPending || g_st[w].on ? 1 : 0);
         ini.set(k + "_self", snapList(g_back[w].self));
         ini.set(k + "_chosen", list(g_back[w].chosen));
     }
@@ -785,6 +789,7 @@ void stopLookChanges() {
     load();
     clearUndressed();
     for (int w = 0; w < 2; ++w) {
+        g_startupRecovery[w] = false;
         g_back[w].recoveryPending |= g_st[w].on;
         g_st[w].on = false;
         g_paused[w] = false;
@@ -944,6 +949,45 @@ bool restoreAppearance(int w, std::string* why, bool rebuild) {
 
 bool restoreWardrobeInPlace(std::string* why) { return restoreAppearance(who(game::me()), why, false); }
 
+bool startupRecoveryReady() {
+    load();
+    if (!g_startupRecovery[0] && !g_startupRecovery[1]) return false;
+    const int current = who(game::me());
+    if (current < 0) return false;
+    if (g_startupRecovery[current]) return true;
+    const int other = 1 - current;
+    if (!g_startupRecovery[other]) return false;
+    const Entity record = PERSCHAR::VI_GET_PERSISTENT_CHARACTER(other == 1 ? kJason : kLucia);
+    if (!record.valid()) return false;
+    const Ped p = PERSCHAR::_GET_PERSCHAR_PED_INDEX(record);
+    return game::exists(p) && !ENTITY::IS_ENTITY_DEAD(p);
+}
+
+bool restoreStartupLooks(std::string* why) {
+    const Ped controller = game::me();
+    const int current = who(controller);
+    if (current < 0 || !startupRecoveryReady()) return false;
+    const int other = 1 - current;
+    // Repair an already loaded partner too, but let the game load a parked character normally.
+    bool success = true;
+    if (g_startupRecovery[other]) {
+        const Entity record = PERSCHAR::VI_GET_PERSISTENT_CHARACTER(other == 1 ? kJason : kLucia);
+        const Ped p = record.valid() ? PERSCHAR::_GET_PERSCHAR_PED_INDEX(record) : Ped{};
+        if (game::exists(p) && !ENTITY::IS_ENTITY_DEAD(p)) {
+            g_startupRecovery[other] = false;
+            success = restoreAppearance(other, why, true);
+        }
+    }
+    if (g_startupRecovery[current] && game::me() == controller) {
+        g_startupRecovery[current] = false;
+        std::string currentWhy;
+        const bool currentOk = restoreAppearance(current, &currentWhy, true);
+        if (!currentOk && why) *why = currentWhy;
+        success = currentOk && success;
+    }
+    return success;
+}
+
 bool restoreCurrentLook(std::string* why) {
     load();
     const int w = who(game::me());
@@ -952,6 +996,7 @@ bool restoreCurrentLook(std::string* why) {
         return false;
     }
     if (w == 0) clearUndressed();
+    g_startupRecovery[w] = false;
     g_back[w].recoveryPending = true;
     g_st[w].on = false;
     g_paused[w] = false;
@@ -1264,5 +1309,5 @@ void again() {
 }
 
 // The simulator: forget what was loaded (a new session).
-void testReset() { clearUndressed(); g_mandyShopItems.clear(); g_vickiShopItems.clear(); for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; }
+void testReset() { clearUndressed(); g_mandyShopItems.clear(); g_vickiShopItems.clear(); for (Back& b : g_back) b = Back{}; g_loaded = false; g_st[0] = g_st[1] = State{}; g_expect[0].clear(); g_expect[1].clear(); g_watching[0] = g_watching[1] = false; g_paused[0] = g_paused[1] = false; g_startupRecovery[0] = g_startupRecovery[1] = false; }
 }  // namespace wearlook

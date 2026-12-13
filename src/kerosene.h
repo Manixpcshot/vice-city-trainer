@@ -203,6 +203,8 @@ const PaintItem* nearestPaint(uint32_t slotHash, int r, int g, int b);  // the c
 namespace vcustom {
 int buildMenu(const std::function<void(ui::Menu&)>& afterPaint = {});  // Vehicle Modifications; afterPaint adds rows after Paint
 void tick(double now);
+std::vector<uint32_t> capturePaint(const Vehicle& v);
+bool restorePaint(const Vehicle& v, const std::vector<uint32_t>& paint);
 }  // namespace vcustom
 // Vehicle presets (vehpresets.cpp, 0.9.2): a police / taxi / news car is the plain model with one of the game's
 // police (taxi, news) presets applied, which puts it on that kit with its parts and livery.
@@ -226,6 +228,17 @@ uint32_t matchParts(const Vehicle& v, const std::vector<uint32_t>& candidates, c
 std::string encode(const Setup& s);                 // vehicles.txt's 4th column
 Setup decode(const std::string& text);
 }  // namespace vpresets
+
+namespace trainerGarage {
+constexpr int capacity = 6;
+struct SavedCar { uint64_t model = 0; vpresets::Setup setup; std::vector<uint32_t> paint; };
+enum class Result { Saved, AlreadySaved, Full, Empty, Unavailable, WriteFailed };
+void load();
+int count();
+const SavedCar& get(int slot);
+Result save(const Vehicle& v, uint32_t knownPreset, int* slot);
+Result remove(int slot);
+}  // namespace trainerGarage
 // No trackers on spawned vehicles (trackers.cpp, 0.9.2): a tracker is a part from the car's factory preset. Every
 // vehicle Kerosene makes is watched: the tracker is taken off with the game's own remove-part native and checked; a
 // plain spawn that keeps it is put on one of its model's tracker-free presets. Non-blocking: UI fiber (vehicles::tick).
@@ -351,6 +364,8 @@ bool recoveryCurrent();
 void rememberCurrentAppearance();
 bool restoreWardrobeInPlace(std::string* why);
 bool restoreBothLooks(std::string* why);
+bool startupRecoveryReady();
+bool restoreStartupLooks(std::string* why);
 bool syncShopOutfit(uint64_t model, std::string* status);
 bool restoreCurrentLook(std::string* why);
 void restoreSavedShopOutfit(uint64_t model);
