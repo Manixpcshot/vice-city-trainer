@@ -21,7 +21,7 @@ constexpr DWORD kMenuKey = VK_F8;
 enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
     SpawnCar, Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe, StripLucia, DressLucia,
-    OpenMandy, OpenVicki, OpenRaul, WearLook, NakedMandy, NakedVicki, SyncShop, RestoreLook, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon
+    AppearanceTools, OpenMandy, OpenVicki, OpenRaul, WearLook, NakedMandy, NakedVicki, SyncShop, RestoreLook, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon
 };
 
 enum class LookPage { None, Mandy, Vicki, Raul };
@@ -55,7 +55,13 @@ constexpr Row moneyRows[] = {
     {Option::Bag, "Fill Cash Bag", "Top up pocket cash to $20,000"},
     {Option::BuckMe, "Fill BuckMe", "Choose the Checking limit, then press Enter"}
 };
+constexpr Row appearanceToggle{Option::AppearanceTools, "Character Appearance Tools", "Enable manual outfit changes for this session"};
+constexpr Row outfitOffRows[] = {
+    appearanceToggle,
+    {Option::FixGame, "Restore Game", "Restore Jason and Lucia, keep money"}
+};
 constexpr Row outfitRows[] = {
+    appearanceToggle,
     {Option::OpenMandy, "Mandy", "Lucia appearance and clothing"},
     {Option::OpenVicki, "Vicki", "Lucia appearance and clothing"},
     {Option::OpenRaul, "Raul Bautista", "Jason appearance"},
@@ -119,6 +125,8 @@ constexpr Page pages[] = {
     {"FIX GAME", fixRows, std::size(fixRows)}
 };
 constexpr int pageCount = std::size(pages);
+constexpr int outfitPage = 4;
+constexpr Page outfitOffPage{"OUTFIT", outfitOffRows, std::size(outfitOffRows)};
 constexpr int armoryPage = 6;
 constexpr int armoryListRows = 6;
 struct StoryLook {
@@ -190,6 +198,7 @@ struct MenuState {
     uint32_t fitnessCharacter = 0;
     bool fitnessLoaded = false;
     bool busy = false;
+    bool appearanceTools = false;
     bool fixGamePending = false;
     std::string status;
     ULONGLONG statusUntil = 0;
@@ -228,6 +237,7 @@ int fitnessIndex(Option option) {
 }
 
 const Page& visiblePage() {
+    if (menu.page == outfitPage && !menu.appearanceTools) return outfitOffPage;
     return menu.lookPage == LookPage::None ? pages[menu.page]
         : lookSpecs[static_cast<int>(menu.lookPage) - 1].page;
 }
@@ -246,7 +256,7 @@ void back() {
         menu.open = false;
         return;
     }
-    menu.selected = static_cast<int>(menu.lookPage) - 1;
+    menu.selected = static_cast<int>(menu.lookPage);
     menu.lookPage = LookPage::None;
 }
 
@@ -990,6 +1000,9 @@ void finishFixGame(const Ped& p) {
 }
 
 void fixGame(const Ped& p) {
+    menu.appearanceTools = false;
+    menu.lookPage = LookPage::None;
+    if (menu.page == outfitPage) menu.selected = 0;
     menu.healthOn = menu.ammoOn = menu.focusOn = menu.staminaOn = menu.vehicleOn = false;
     menu.wantedLock = false;
     menu.profileLoaded = menu.fitnessLoaded = false;
@@ -1007,6 +1020,19 @@ void fixGame(const Ped& p) {
 void perform(Option option, int choice, const Ped& ped) {
     switch (option) {
     case Option::FixGame: fixGame(ped); return;
+    case Option::AppearanceTools:
+        if (menu.fixGamePending) {
+            report("Fix Game queued. Resume gameplay on foot.");
+            return;
+        }
+        menu.appearanceTools = !menu.appearanceTools;
+        if (!menu.appearanceTools) {
+            wearlook::stopLookChanges();
+            report("Character appearance tools disabled");
+        } else {
+            report("Manual character appearance tools enabled for this session");
+        }
+        return;
     case Option::Health: menu.healthOn = !menu.healthOn; return;
     case Option::Ammo: menu.ammoOn = !menu.ammoOn; return;
     case Option::Focus:
@@ -1027,6 +1053,9 @@ void perform(Option option, int choice, const Ped& ped) {
     case Option::Cash: menu.cashOn = !menu.cashOn; return;
     default: break;
     }
+    if (!menu.appearanceTools && (option == Option::WearLook || option == Option::NakedMandy ||
+        option == Option::NakedVicki || option == Option::SyncShop || option == Option::RestoreLook ||
+        option == Option::StripLucia || option == Option::DressLucia)) return;
     if (!canPlay(ped)) { report("Enter free roam first"); return; }
     if (option == Option::AddWeapon) {
         switch (weapons::addFromCatalog(ped, menu.pendingWeapon)) {
@@ -1146,6 +1175,7 @@ std::string rowValue(Option option) {
         return util::fmt(stat < 2 ? "%d%%" : "%d/4", menu.fitnessValues[stat]);
     }
     switch (option) {
+    case Option::AppearanceTools: return menu.appearanceTools ? "ON" : "OFF";
     case Option::Health: return menu.healthOn ? "ON" : "OFF";
     case Option::Ammo: return menu.ammoOn ? "ON" : "OFF";
     case Option::Focus: return menu.focusOn ? (menu.focusLocked ? "LOCKED" : "ON") : "OFF";
@@ -1358,15 +1388,14 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.6: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.6: F8");
+    util::log("Vodka Trainer 0.10.7: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.7: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
             vtrackers::tick(util::now());
             relation::tick(util::now());
             if (!menu.busy) {
-                wearlook::tick(util::now());
                 const auto time = GetTickCount64();
                 if (menu.wantedLock && time >= nextWanted && wantedAvailable()) {
                     nextWanted = time + 750;
@@ -1430,9 +1459,8 @@ void interfaceScript() {
 
 void workerScript() {
     ULONGLONG nextCash = 0;
-    ULONGLONG recoveryCheck = 0, recoverySince = 0, brokenSince = 0;
-    ULONGLONG fixReadySince = 0;
-    Ped recoveryPed, brokenPed, repairedCheckpointPed;
+    ULONGLONG recoveryCheck = 0, fixReadySince = 0;
+    Ped recoveryPed;
     for (;;) {
         WAIT(0);
         if (!menu.supported) continue;
@@ -1445,57 +1473,17 @@ void workerScript() {
             menu.busy = false;
         }
         const auto now = GetTickCount64();
-        if (now >= recoveryCheck) {
+        if (menu.fixGamePending && now >= recoveryCheck) {
             recoveryCheck = now + 250;
             const Ped ped = game::me();
-            if (menu.fixGamePending) {
-                if (!readyForFixGame(ped) || recoveryPed != ped) {
-                    recoveryPed = ped;
-                    fixReadySince = now;
-                } else if (now >= fixReadySince + 1250) {
-                    menu.fixGamePending = false;
-                    recoveryPed = {};
-                    menu.busy = true;
-                    finishFixGame(ped);
-                    menu.busy = false;
-                }
-                continue;
-            }
-            const bool playable = canPlay(ped) && CAM::IS_GAMEPLAY_CAM_RENDERING() &&
-                !CAM::IS_SCREEN_FADING_OUT() && !CAM::IS_SCREEN_FADING_IN();
-            const bool safeForRepair = playable && !jobs::busy();
-            const bool broken = safeForRepair && wearlook::needsCheckpointLookRepair(ped);
-            if (!playable) repairedCheckpointPed = {};
-            if (!broken) {
-                brokenPed = {};
-            } else if (brokenPed != ped) {
-                brokenPed = ped;
-                brokenSince = now;
-            } else if (repairedCheckpointPed != ped && now >= brokenSince + 2500) {
-                repairedCheckpointPed = ped;  // once per ped until a loading screen or a failed-life transition
-                menu.busy = true;
-                std::string why;
-                if (wearlook::repairCheckpointLook(ped, &why)) report("Story appearance restored after retry");
-                else {
-                    util::log("Checkpoint appearance recovery: %s", why.c_str());
-                    report("Use Fix Game to finish restoring this character.");
-                }
-                menu.busy = false;
-            }
-            if (broken || !safeForRepair || currentVehicle(ped).valid() || !wearlook::startupRecoveryReady()) {
-                recoveryPed = {};
-            } else if (recoveryPed != ped) {
+            if (!readyForFixGame(ped) || recoveryPed != ped) {
                 recoveryPed = ped;
-                recoverySince = now;
-            } else if (now >= recoverySince + 3000) {
+                fixReadySince = now;
+            } else if (now >= fixReadySince + 1250) {
+                menu.fixGamePending = false;
                 recoveryPed = {};
                 menu.busy = true;
-                std::string why;
-                if (wearlook::restoreStartupLooks(&why)) report("Story appearance restored after restart");
-                else {
-                    util::log("Startup appearance recovery: %s", why.c_str());
-                    report("Use Fix Game to finish restoring this character.");
-                }
+                finishFixGame(ped);
                 menu.busy = false;
             }
         }

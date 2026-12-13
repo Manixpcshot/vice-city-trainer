@@ -1,3 +1,15 @@
+## 0.10.7
+
+- Character Appearance Tools starts off each game session. Turn it on from Outfit to access manual character and outfit changes.
+- The trainer no longer changes appearances in the background around wardrobe changes, checkpoint retries, or startup. Restore Game remains an explicit repair and switches the appearance tools off.
+- Uninstall removes the trainer. If an affected appearance persists in a saved game, repair it in game and save the repaired state to a fresh slot.
+
+## ۰٫۱۰٫۷
+
+- ابزار تغییر ظاهر شخصیت در شروع بازی خاموش است. از بخش ظاهر می‌توانی تغییرهای دستی را برای همان اجرا فعال کنی.
+- ترینر هنگام تعویض لباس، برگشت از چک‌پوینت یا شروع بازی ظاهر را در پس‌زمینه تغییر نمی‌دهد. بازگرداندن بازی با فرمان خودت اجرا می‌شود و ابزار ظاهر را خاموش می‌کند.
+- حذف مود فایل ترینر را برمی‌دارد. اگر ظاهر خراب در سیو باقی مانده، داخل بازی ترمیمش کن و نتیجه را در جایگاه تازه‌ای ذخیره کن.
+
 ## 0.10.6
 
 - Restore Game resets the complete stock look for Jason and Lucia, using a fresh story body when the old mesh refuses to dress.

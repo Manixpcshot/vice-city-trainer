@@ -8,6 +8,10 @@ inline const char* translated(const char* text, bool persian) {
     if (!persian) return text;
     static constexpr Entry strings[] = {
         {"Vice City Trainer", u8"ترینر وایس‌سیتی"},
+        {"Character Appearance Tools", u8"ابزار تغییر ظاهر شخصیت"},
+        {"Enable manual outfit changes for this session", u8"فعال کردن تغییر دستی ظاهر تا پایان این اجرا"},
+        {"Character appearance tools disabled", u8"ابزار تغییر ظاهر شخصیت خاموش شد"},
+        {"Manual character appearance tools enabled for this session", u8"تغییر دستی ظاهر برای این اجرا فعال شد"},
         {"ARMORY", u8"سلاح‌ها"}, {"All Weapons", u8"همهٔ سلاح‌ها"},
         {"Pistols", u8"تپانچه"}, {"Revolvers", u8"هفت‌تیر"}, {"SMGs", u8"مسلسل دستی"},
         {"Assault Rifles", u8"تفنگ تهاجمی"}, {"Rifles", u8"تفنگ"}, {"Machine Guns", u8"مسلسل"},
