@@ -1,4 +1,9 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=VICE_WEBVIEW_SHA256");
+    let runtime_hash = std::env::var("VICE_WEBVIEW_SHA256")
+        .expect("Build the offline WebView2 package via scripts/Build-Release.ps1");
+    assert!(runtime_hash.len() == 64 && runtime_hash.bytes().all(|b| b.is_ascii_hexdigit()));
+    println!("cargo:rustc-env=VICE_WEBVIEW_SHA256={runtime_hash}");
     println!("cargo:rerun-if-env-changed=VICE_SETUP_PAYLOAD");
     let payload = std::env::var("VICE_SETUP_PAYLOAD")
         .expect("Build the embedded payload via scripts/Build-Release.ps1");

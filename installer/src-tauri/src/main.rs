@@ -4,6 +4,7 @@
 )]
 
 mod packages;
+mod webview;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -72,6 +73,7 @@ fn task_error(error: impl std::fmt::Display) -> SetupError {
 fn cli(args: &[std::ffi::OsString]) -> Result<(), SetupError> {
     match args {
         [command] if command == "--verify" => {
+            webview::verify().map_err(task_error)?;
             let version = packages::verify(BUNDLED)?;
             if version != VERSION {
                 return Err(SetupError::detail(
@@ -112,6 +114,11 @@ fn main() -> ExitCode {
         };
     }
 
+    if let Err(error) = webview::ensure() {
+        webview::show_error(&error);
+        return ExitCode::FAILURE;
+    }
+
     match tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -125,7 +132,7 @@ fn main() -> ExitCode {
     {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{error}");
+            webview::show_error(&error);
             ExitCode::FAILURE
         }
     }

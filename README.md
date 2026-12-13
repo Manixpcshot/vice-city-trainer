@@ -13,7 +13,11 @@ A Windows x64 trainer for GTA VI offline Story Mode through the VODKA compatibil
 
 Choose **Uninstall mod**, select the VODKA folder and confirm to remove the trainer. The setup preserves saves, trainer settings, ViceHook and the XInput loader. It installs bundled copies of missing loader dependencies during installation.
 
-The bilingual Rust and Tauri setup requires Microsoft Edge WebView2 Runtime on Windows x64. With WebView2 already present, the EXE can install and uninstall the trainer without internet access.
+The bilingual Rust and Tauri setup includes Microsoft's full x64 WebView2 Evergreen Standalone Installer. On Windows x64 without WebView2, setup installs it locally before opening its window. Offline trainer installation and removal work without internet access.
+
+## Armory
+
+Open the **Armory** tab with Tab. Use Left/Right for categories, Up/Down to select, Page Up/Page Down to jump through the list, and Enter to add the selected item without replacing a carried weapon. The catalog lists the entries from the game's weapon table that the running build accepts as weapons. The preview has a built-in illustration for every category. For individual artwork, put a PNG named after the eight-digit uppercase hexadecimal weapon hash in the trainer data folder under `weapon-images` before starting the game.
 
 ## What's in 0.8.0
 
@@ -25,7 +29,7 @@ The bilingual Rust and Tauri setup requires Microsoft Edge WebView2 Runtime on W
 
 ## Build and publish
 
-Install Visual Studio Build Tools with **Desktop development with C++**, the stable Rust MSVC toolchain and PowerShell 7. From the repository root run `pwsh -File scripts/Build-Release.ps1`. Build output lands in `dist`. The build fetches a pinned ViceHook distribution and checks its SHA-256.
+Install Visual Studio Build Tools with **Desktop development with C++**, the stable Rust MSVC toolchain and PowerShell 7. From the repository root run `pwsh -File scripts/Build-Release.ps1`. Build output lands in `dist`. The build checks the pinned ViceHook distribution's SHA-256 and verifies the Microsoft signature on the WebView2 runtime.
 
 To release an update, bump `VERSION`, commit and push the source, then push a matching tag such as `v0.7.1`. GitHub Actions builds the EXE and payload, checks the embedded payload and publishes the three files on the release.
 

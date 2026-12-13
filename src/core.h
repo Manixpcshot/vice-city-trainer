@@ -180,6 +180,7 @@ std::string prettyName(const std::string& name);  // "sandking_4dr" -> "Sandking
 //  ui
 // ============================================================================================
 namespace ui {
+std::string fitOverlayText(const std::string& text, float widthInWindowHeights, float size);
 enum class Type : uint8_t { Action, Toggle, Int, Float, List, Link, Info };
 enum class Badge : uint8_t { None, Exp, NA };
 

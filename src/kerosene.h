@@ -525,6 +525,15 @@ namespace selftest  { void tick(double now); }
 namespace lab       { void tick(double now); }
 namespace anims     { int buildMenu(); }  // scenario animations (animations.cpp)
 namespace weapons  {
+struct CatalogWeapon {
+    uint32_t hash;
+    std::string name;
+    int category;
+};
+const std::vector<CatalogWeapon>& catalog();
+const char* categoryTitle(int category);
+enum class AddResult { Added, AlreadyOwned, Unavailable };
+AddResult addFromCatalog(const Ped& player, uint32_t weapon);
 int buildMenu();
 std::vector<uint32_t> carriedList(const Ped& p);  // the weapons on p's body (what its wheel shows)
 bool giveTo(const Ped& p, uint32_t weapon);        // worker fiber: one weapon onto p's body (no swap, nothing thrown)

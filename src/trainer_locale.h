@@ -8,6 +8,17 @@ inline const char* translated(const char* text, bool persian) {
     if (!persian) return text;
     static constexpr Entry strings[] = {
         {"Vice City Trainer", u8"ترینر وایس‌سیتی"},
+        {"ARMORY", u8"سلاح‌ها"}, {"All Weapons", u8"همهٔ سلاح‌ها"},
+        {"Pistols", u8"تپانچه"}, {"Revolvers", u8"هفت‌تیر"}, {"SMGs", u8"مسلسل دستی"},
+        {"Assault Rifles", u8"تفنگ تهاجمی"}, {"Rifles", u8"تفنگ"}, {"Machine Guns", u8"مسلسل"},
+        {"Shotguns", u8"شات‌گان"}, {"Sniper Rifles", u8"تک‌تیرانداز"},
+        {"Heavy & Launchers", u8"سنگین و پرتابگر"}, {"Throwables", u8"پرتاب‌کردنی"},
+        {"Melee", u8"سلاح سرد"}, {"Tools & Other", u8"ابزار و سایر"},
+        {"Enter to add weapon", u8"افزودن سلاح با Enter"}, {"Weapon added", u8"سلاح اضافه شد"},
+        {"Weapon already in inventory", u8"این سلاح را داری"},
+        {"Weapon unavailable or inventory full", u8"سلاح در دسترس نیست یا ظرفیت پر است"},
+        {"No weapons available", u8"سلاحی در دسترس نیست"},
+        {"TAB Menu    LEFT / RIGHT Filter    UP / DOWN Select", u8"Tab تغییر بخش، چپ و راست دسته، بالا و پایین انتخاب"},
         {"FIX GAME", u8"ترمیم بازی"}, {"Restore Game", u8"بازگرداندن بازی"},
         {"Reset looks and trainer effects; keep money", u8"بازگرداندن ظاهر و اثرهای ترینر، با حفظ پول"},
         {"Wanted Level", u8"سطح تعقیب پلیس"}, {"Lock Wanted", u8"قفل سطح تعقیب"},

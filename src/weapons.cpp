@@ -682,6 +682,40 @@ void onShotImpl() {
 
 }  // namespace
 
+const std::vector<CatalogWeapon>& catalog() {
+    static std::vector<CatalogWeapon> entries;
+    if (!g_validated && (!nativeExists(0xA30CCB4C6C838EE9ull) || !nativeExists(0xAE6600DA1235EB35ull)))
+        return entries;
+    validate();
+    if (!entries.empty()) return entries;
+    for (const Weapon& weapon : g_all) {
+        const auto group = groupName(weapon.group);
+        int category = 0;
+        while (category + 1 < int(std::size(kGroups)) && group != kGroups[category].name) ++category;
+        entries.push_back({weapon.hash, weapon.name, category});
+    }
+    return entries;
+}
+
+const char* categoryTitle(int category) {
+    return category >= 0 && category < int(std::size(kGroups)) ? kGroups[category].name : "All Weapons";
+}
+
+AddResult addFromCatalog(const Ped& player, uint32_t weapon) {
+    if (!game::exists(player) || !find(weapon)) return AddResult::Unavailable;
+    constexpr uint64_t required[] = {0x2BD74AAD0D65E791ull, 0x770BD74372134FD0ull, 0x5C09919CEC2DCB5Dull,
+        0x0368842118780FA2ull, 0xCD94608B80152C74ull, 0xEE189281A02E1E0Full};
+    for (const auto id : required) if (!nativeExists(id)) return AddResult::Unavailable;
+    if (has(player, weapon)) return AddResult::AlreadyOwned;
+    std::string why;
+    if (!giveOne(player, weapon, Fit::Keep, &why)) {
+        util::log("armory: add %08X: %s", weapon, why.empty() ? "inventory full or unavailable" : why.c_str());
+        return AddResult::Unavailable;
+    }
+    fillAmmo(player, weapon);
+    return AddResult::Added;
+}
+
 void testImpact(int mode) {
     int keep = g_impact;
     g_impact = mode;

@@ -1,3 +1,15 @@
+## 0.10.0
+
+- The portable setup includes Microsoft's signed, full x64 WebView2 installer for offline first launch.
+- The Armory lists game-validated weapons with category illustrations, filters, and an individual Add action.
+- The in-game menu now uses a spaced two-row tab grid with separate right-to-left layout and fitted labels.
+
+## ۰٫۱۰٫۰
+
+- ستاپ قابل‌حمل شامل بستهٔ کامل و امضاشدهٔ WebView2 برای اولین اجرای آفلاین است.
+- بخش سلاح‌ها با فهرست تأییدشدهٔ بازی، آیکون دسته‌بندی، فیلتر و افزودن تکی.
+- تب‌های منو در دو ردیف با فاصلهٔ بیشتر، چیدمان راست‌به‌چپ و متن متناسب با فضای هر تب.
+
 ## 0.9.0
 
 - New Rust and Tauri installer for Windows x64 with English and Persian layouts, bundled Inter and Vazirmatn fonts, and a native folder picker.

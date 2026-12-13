@@ -1702,6 +1702,10 @@ void draw(const std::string& s, float x, float cy, float capH, Set set, float op
 }  // namespace pd
 }  // namespace
 
+std::string fitOverlayText(const std::string& text, float widthInWindowHeights, float size) {
+    return fit(text, widthInWindowHeights * (g_winH / g_winW), size);
+}
+
 // ---------------------------------------------------------------------------------------------
 //  Item behaviour
 // ---------------------------------------------------------------------------------------------

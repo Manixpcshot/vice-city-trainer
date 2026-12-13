@@ -1,4 +1,4 @@
-param([string]$Output = (Join-Path $PSScriptRoot '../dist'), [string]$RuntimeZip, [switch]$SkipTrainerBuild)
+param([string]$Output = (Join-Path $PSScriptRoot '../dist'), [string]$RuntimeZip, [string]$WebViewInstaller, [switch]$SkipTrainerBuild)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $version = (Get-Content (Join-Path $root 'VERSION') -Raw).Trim()
@@ -46,15 +46,39 @@ try {
         Set-Content -LiteralPath "$payload.sha256" -Encoding ascii
 
     $setup = Join-Path $outputPath "ViceCityTrainer-Setup-$version.exe"
+    if (-not $WebViewInstaller) {
+        $WebViewInstaller = Join-Path $work 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124701' -OutFile $WebViewInstaller
+    }
+    $runtimeFile = Get-Item -LiteralPath $WebViewInstaller
+    $signature = Get-AuthenticodeSignature -LiteralPath $runtimeFile.FullName
+    if ($signature.Status -ne 'Valid' -or
+        $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Microsoft Corporation' -or
+        $runtimeFile.Length -lt 20MB -or $runtimeFile.Length -gt 512MB) {
+        throw 'Expected the signed Microsoft WebView2 x64 standalone installer'
+    }
     $previousPayload = $env:VICE_SETUP_PAYLOAD
+    $previousWebViewHash = $env:VICE_WEBVIEW_SHA256
     Push-Location (Join-Path $root 'installer/src-tauri')
     try {
         $env:VICE_SETUP_PAYLOAD = $payload
+        $env:VICE_WEBVIEW_SHA256 = (Get-FileHash -LiteralPath $runtimeFile.FullName -Algorithm SHA256).Hash
         & cargo build --locked --release --target-dir target
         if ($LASTEXITCODE) { throw 'Installer compilation failed' }
         Copy-Item -LiteralPath 'target/release/vice-city-trainer-setup.exe' -Destination $setup -Force
+        # Append the standalone Runtime and a length trailer to the portable EXE.
+        $source = [IO.File]::OpenRead($runtimeFile.FullName)
+        try {
+            $destination = [IO.File]::Open($setup, [IO.FileMode]::Append, [IO.FileAccess]::Write)
+            try {
+                $source.CopyTo($destination)
+                $destination.Write([BitConverter]::GetBytes([uint64]$source.Length))
+                $destination.Write([byte[]](86, 67, 84, 87, 86, 50, 1, 0))
+            } finally { $destination.Dispose() }
+        } finally { $source.Dispose() }
     } finally {
         $env:VICE_SETUP_PAYLOAD = $previousPayload
+        $env:VICE_WEBVIEW_SHA256 = $previousWebViewHash
         Pop-Location
     }
     $verify = Start-Process -FilePath $setup -ArgumentList '--verify' -WindowStyle Hidden -PassThru -Wait
