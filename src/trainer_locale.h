@@ -30,6 +30,7 @@ inline const char* translated(const char* text, bool persian) {
         {"The original model's default look could not be loaded", u8"ظاهر پیش‌فرض مدل اصلی بارگذاری نشد"},
         {"The rebuilt body is still not visible", u8"بدن بعد از بازسازی هنوز قابل مشاهده نیست"},
         {"Story appearance restored after restart", u8"ظاهر داستانی بعد از شروع دوباره بازی ترمیم شد"},
+        {"Story appearance restored after retry", u8"ظاهر داستانی بعد از شروع دوبارهٔ مأموریت ترمیم شد"},
         {"Register in Trainer Garage", u8"ثبت در گاراژ ترینر"},
         {"Save the current car, even with a tracker", u8"ذخیرهٔ خودروی فعلی، حتی با ردیاب"},
         {"Spawn Registered Car", u8"آوردن خودروی ثبت‌شده"},

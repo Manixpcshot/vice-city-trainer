@@ -949,6 +949,73 @@ bool restoreAppearance(int w, std::string* why, bool rebuild) {
 
 bool restoreWardrobeInPlace(std::string* why) { return restoreAppearance(who(game::me()), why, false); }
 
+bool needsCheckpointLookRepair(const Ped& p) {
+    return game::me() == p && who(p) >= 0 && metaped::brokenStoryMesh(p);
+}
+
+bool repairCheckpointLook(const Ped& p, std::string* why) {
+    load();
+    const int w = who(p);
+    const auto ready = [&] {
+        return w >= 0 && game::me() == p && who(p) == w && !ENTITY::IS_ENTITY_DEAD(p) &&
+            !STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() && CAM::IS_GAMEPLAY_CAM_RENDERING() &&
+            CAM::IS_SCREEN_FADED_IN() && !CAM::IS_SCREEN_FADING_OUT() && !CAM::IS_SCREEN_FADING_IN();
+    };
+    if (!ready() || !metaped::brokenStoryMesh(p)) return false;
+    if (w == 0) clearUndressed();
+    g_startupRecovery[w] = false;
+    g_st[w].on = false;
+    g_paused[w] = true;
+    g_watching[w] = false;
+    g_expect[w].clear();
+    g_integrity[w] = 0;
+    Back& back = g_back[w];
+    back.guard = false;
+    back.recoveryPending = true;
+    save();
+
+    const uint64_t model = game::modelOf(p);
+    if (!model || model == g_st[w].model || model == util::modelKey("cs_raul") ||
+        model == util::modelKey("cs_vicki") || model == util::modelKey("cs_mandy")) {
+        if (why) *why = "The story body needs a manual rebuild";
+        return false;
+    }
+
+    // Keep the mission's ped and outfit record intact. Only repair the visible look in place.
+    util::log("Checkpoint appearance recovery: %s, model %016llX", whoName(w), (unsigned long long)model);
+    const auto settled = [&] {
+        int samples = 0;
+        for (int attempt = 0; attempt < 20 && ready(); ++attempt) {
+            samples = metaped::renderableStoryAppearance(p) ? samples + 1 : 0;
+            if (samples == 3) return true;
+            WAIT(100);
+        }
+        return false;
+    };
+    const auto reveal = [&] {
+        if (!ready()) return;
+        if (nativeExists(0xB88626548BB4610Bull)) ENTITY::RESET_ENTITY_ALPHA(p);
+        ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
+    };
+    looks::wearWhile(p, 0, ready, why);
+    reveal();
+    if (!settled()) {
+        if (!ready()) return false;
+        const auto items = wardrobe::wornItemsFor(w == 1 ? kJason : kLucia);
+        if (items.empty() || !ready() || !metaped::dress(p, items, why) || !settled()) {
+            if (why && why->empty()) *why = "The rebuilt body is still not visible";
+            return false;
+        }
+    }
+    back.restored = true;
+    back.recoveryPending = false;
+    back.before.clear();
+    piecesOn(p, &back.self);
+    save();
+    if (why) why->clear();
+    return true;
+}
+
 bool startupRecoveryReady() {
     load();
     if (!g_startupRecovery[0] && !g_startupRecovery[1]) return false;

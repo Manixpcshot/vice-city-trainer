@@ -366,6 +366,8 @@ bool restoreWardrobeInPlace(std::string* why);
 bool restoreBothLooks(std::string* why);
 bool startupRecoveryReady();
 bool restoreStartupLooks(std::string* why);
+bool needsCheckpointLookRepair(const Ped& p);
+bool repairCheckpointLook(const Ped& p, std::string* why);
 bool syncShopOutfit(uint64_t model, std::string* status);
 bool restoreCurrentLook(std::string* why);
 void restoreSavedShopOutfit(uint64_t model);
@@ -686,6 +688,7 @@ enum AppearancePart : unsigned { Head = 1, Body = 2, Hair = 4 };
 unsigned appearanceMask(const std::vector<uint32_t>& categories);
 unsigned appearanceMask(const Ped& p);
 bool renderableStoryAppearance(const Ped& p);
+bool brokenStoryMesh(const Ped& p);
 bool stableAppearance(const Ped& p, unsigned required, const Ped& controller = {}); // worker fiber; controller defaults to p
 bool hasBody(const std::vector<uint32_t>& categories);               // both body layers (basetops + basebottoms, or a story model's bodyuppers + bodylowers)
 std::string name(uint32_t category);          // "tshirts", or the hash
@@ -713,6 +716,7 @@ bool supported(std::string* why = nullptr);
 bool list(const Ped& p, std::vector<uint32_t>* ids, std::string* why = nullptr);
 int count(const Ped& p, std::string* why = nullptr);                // how many; -1 when they can't be read
 Result wear(const Ped& p, int index, std::string* why = nullptr);  // worker fiber: waits (up to ~8 s) until it's on
+Result wearWhile(const Ped& p, int index, const std::function<bool()>& ready, std::string* why);
 // Wear Their Look (0.11.0): look `index` of another model's (donor) put on p, who stays the same ped (Jason or Lucia).
 Result wearFrom(const Ped& p, uint64_t donor, int index, std::string* why = nullptr);  // worker fiber
 int countOf(const Ped& p, uint64_t donor, std::string* why = nullptr);                // the donor's looks; -1 unreadable

@@ -791,15 +791,8 @@ unsigned appearanceMask(const Ped& p) {
     return read(p, &categories, nullptr) ? appearanceMask(categories) : 0;
 }
 
-bool renderableStoryAppearance(const Ped& p) {
-    if (!game::exists(p) || !PED::IS_PED_READY_TO_RENDER(p) || !ENTITY::IS_ENTITY_VISIBLE(p) ||
-        (nativeExists(0xB050D415E44AFE9Dull) && ENTITY::GET_ENTITY_ALPHA(p) < 128)) return false;
-    std::vector<uint32_t> categories;
-    if (!read(p, &categories, nullptr)) return false;
-    const unsigned mask = appearanceMask(categories);
-    if (!(mask & Head)) return false;
+static bool visibleStoryBody(const std::vector<uint32_t>& categories, unsigned mask) {
     if (mask & Body) return true;
-
     // Jason's visible wardrobe can omit the bare-body layers while top and bottom meshes are present.
     bool upper = false, lower = false;
     for (uint32_t category : categories) {
@@ -828,6 +821,24 @@ bool renderableStoryAppearance(const Ped& p) {
         }
     }
     return upper && lower;
+}
+
+bool renderableStoryAppearance(const Ped& p) {
+    if (!game::exists(p) || !PED::IS_PED_READY_TO_RENDER(p) || !ENTITY::IS_ENTITY_VISIBLE(p) ||
+        (nativeExists(0xB050D415E44AFE9Dull) && ENTITY::GET_ENTITY_ALPHA(p) < 128)) return false;
+    std::vector<uint32_t> categories;
+    if (!read(p, &categories, nullptr)) return false;
+    const unsigned mask = appearanceMask(categories);
+    return (mask & Head) && visibleStoryBody(categories, mask);
+}
+
+bool brokenStoryMesh(const Ped& p) {
+    std::vector<uint32_t> categories;
+    if (!read(p, &categories, nullptr)) return false;
+    const bool teeth = has(categories, 0x96EDAE5Cu) || has(categories, 0x5CA211D2u) || has(categories, 0xC348277Eu);
+    if (!teeth) return false;
+    const unsigned mask = appearanceMask(categories);
+    return !(mask & Head) || !visibleStoryBody(categories, mask);
 }
 
 bool stableAppearance(const Ped& p, unsigned required, const Ped& controller) {

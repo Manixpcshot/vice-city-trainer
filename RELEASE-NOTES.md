@@ -1,3 +1,15 @@
+## 0.10.5
+
+- After a checkpoint or mission retry, the trainer detects persistent teeth-only meshes and attempts one automatic in-place recovery on the story character already in play.
+- Recovery waits for gameplay to return. It keeps mission control, the current ped, and the story outfit record intact. Fix Game can still rebuild a body that requires deeper repair.
+- An in-place operation stops if a loading screen or character switch starts before it applies the look.
+
+## ۰٫۱۰٫۵
+
+- پس از برگشت به چک‌پوینت یا شروع دوبارهٔ مأموریت، ترینر باگ فقط‌دندان را تشخیص می‌دهد و یک بار ظاهر شخصیت فعلی را درجا ترمیم می‌کند.
+- ترمیم بعد از بازگشت کنترل عادی انجام می‌شود و شخصیت، مأموریت و لباس ثبت‌شدهٔ داستانی را نگه می‌دارد. برای بازسازی کامل بدن، ترمیم بازی هنوز در دسترس است.
+- اگر پیش از اعمال ظاهر، صفحهٔ بارگذاری یا تعویض شخصیت شروع شود، ترمیم درجا متوقف می‌شود.
+
 ## 0.10.4
 
 - Replacement looks apply for the current game run. At the next launch, the trainer recovers affected story characters once gameplay has settled, and waits for parked characters to load normally.

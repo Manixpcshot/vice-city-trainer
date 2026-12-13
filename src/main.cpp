@@ -1355,8 +1355,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.4: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.4: F8");
+    util::log("Vodka Trainer 0.10.5: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.5: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
@@ -1427,8 +1427,8 @@ void interfaceScript() {
 
 void workerScript() {
     ULONGLONG nextCash = 0;
-    ULONGLONG recoveryCheck = 0, recoverySince = 0;
-    Ped recoveryPed;
+    ULONGLONG recoveryCheck = 0, recoverySince = 0, brokenSince = 0;
+    Ped recoveryPed, brokenPed, repairedCheckpointPed;
     for (;;) {
         WAIT(0);
         if (!menu.supported) continue;
@@ -1444,9 +1444,30 @@ void workerScript() {
         if (now >= recoveryCheck) {
             recoveryCheck = now + 250;
             const Ped ped = game::me();
-            if (!wearlook::startupRecoveryReady() || !canPlay(ped)) {
+            const bool playable = canPlay(ped) && CAM::IS_GAMEPLAY_CAM_RENDERING() &&
+                !CAM::IS_SCREEN_FADING_OUT() && !CAM::IS_SCREEN_FADING_IN();
+            const bool safeForRepair = playable && !jobs::busy();
+            const bool broken = safeForRepair && wearlook::needsCheckpointLookRepair(ped);
+            if (!playable) repairedCheckpointPed = {};
+            if (!broken) {
+                brokenPed = {};
+            } else if (brokenPed != ped) {
+                brokenPed = ped;
+                brokenSince = now;
+            } else if (repairedCheckpointPed != ped && now >= brokenSince + 2500) {
+                repairedCheckpointPed = ped;  // once per ped until a loading screen or a failed-life transition
+                menu.busy = true;
+                std::string why;
+                if (wearlook::repairCheckpointLook(ped, &why)) report("Story appearance restored after retry");
+                else {
+                    util::log("Checkpoint appearance recovery: %s", why.c_str());
+                    report("Use Fix Game to finish restoring this character.");
+                }
+                menu.busy = false;
+            }
+            if (broken || !safeForRepair || currentVehicle(ped).valid() || !wearlook::startupRecoveryReady()) {
                 recoveryPed = {};
-            } else if (recoveryPed != ped || jobs::busy() || currentVehicle(ped).valid()) {
+            } else if (recoveryPed != ped) {
                 recoveryPed = ped;
                 recoverySince = now;
             } else if (now >= recoverySince + 3000) {

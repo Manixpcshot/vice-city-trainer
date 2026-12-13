@@ -422,13 +422,20 @@ int count(const Ped& p, std::string* why) {
 }
 
 namespace {
-Result wearTarget(const Ped& p, const Target& t, uint64_t donor, int index, std::string* why);
+Result wearTarget(const Ped& p, const Target& t, uint64_t donor, int index, std::string* why,
+                  const std::function<bool()>* ready = nullptr);
 }
 Result wear(const Ped& p, int index, std::string* why) {
     Target t;
     const Result r = target(p, &t, why);
     if (r != Result::Done) return r;
     return wearTarget(p, t, 0, index, why);
+}
+Result wearWhile(const Ped& p, int index, const std::function<bool()>& ready, std::string* why) {
+    if (!ready()) return Result::NoPed;
+    Target t;
+    const Result r = target(p, &t, why);
+    return r == Result::Done ? wearTarget(p, t, 0, index, why, &ready) : r;
 }
 // Wear Their Look (0.11.0): look `index` of another model on p (Jason or Lucia), who stays who they are.
 Result wearFrom(const Ped& p, uint64_t donor, int index, std::string* why) {
@@ -449,7 +456,8 @@ int countOf(const Ped& p, uint64_t donor, std::string* why) {
     return ids(t, &v, why) ? int(v.size()) : -1;
 }
 namespace {
-Result wearTarget(const Ped& p, const Target& t, uint64_t donor, int index, std::string* why) {
+Result wearTarget(const Ped& p, const Target& t, uint64_t donor, int index, std::string* why,
+                  const std::function<bool()>* ready) {
     std::vector<uint32_t> known;
     if (!ids(t, &known, why)) return Result::NotLoaded;
     if (known.empty()) { if (why) *why = "this model has no looks of its own"; return Result::NoLooks; }
@@ -467,6 +475,7 @@ Result wearTarget(const Ped& p, const Target& t, uint64_t donor, int index, std:
     // author, in game): read again 0.2 s apart a few times.
     uint64_t ped = 0;
     for (int reads = 1;; ++reads) {
+        if (ready && !(*ready)()) return Result::NoPed;
         if (gameKey(t, index, h.key) > 0) break;
         util::log("looks: reading the key of look %d (%08X) of model %u faulted (try %d of %d)", index, id, t.number, reads, kKeyReads);
         if (reads >= kKeyReads) {
@@ -495,6 +504,7 @@ Result wearTarget(const Ped& p, const Target& t, uint64_t donor, int index, std:
     int calls = 0, asks = 0, refusals = 0, last = 2, resident = 0;
     std::string askWhy;
     for (;;) {
+        if (ready && !(*ready)()) return Result::NoPed;
         const double now = util::now();
         resident = gameResident(h);
         if (resident < 0) { if (why) *why = "the game's loader faulted (switched off for this session)"; return Result::Faulted; }
