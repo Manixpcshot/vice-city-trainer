@@ -1,3 +1,15 @@
+## 0.10.3
+
+- Fix Game rebuilds invisible or damaged story bodies and checks that the head and body can render. The recovery uses the character's own story model and default look when the old outfit cannot be trusted.
+- Appearance changes are blocked on an already damaged body. A failed look application keeps the original appearance snapshot available for recovery.
+- Cash and BuckMe balances are preserved.
+
+## ۰٫۱۰٫۳
+
+- ترمیم بازی بدن نامرئی یا خراب را بازسازی می‌کند و نمایش سر و بدن را بررسی می‌کند. اگر لباس قبلی قابل بازیابی نباشد، ظاهر پیش‌فرض مدل داستانی خود شخصیت را برمی‌گرداند.
+- روی بدن خراب ظاهر تازه اعمال نمی‌شود. اگر اعمال ظاهر شکست بخورد، اطلاعات ظاهر اصلی برای ترمیم حفظ می‌شود.
+- پول نقد و موجودی باک‌می حفظ می‌شوند.
+
 ## 0.10.2
 
 - Fix Game restores Jason and Lucia directly from their separate story records in one operation. An affected inactive character can be restored while you stay in control of the current protagonist.

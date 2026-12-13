@@ -449,7 +449,7 @@ struct ViewHold {
 // The wardrobe equip native updates worn flags and stops there: this build has no component native,
 // and a story outfit (the prison jumpsuit, for example) keeps the old mesh. Spawning the persistent
 // character again is what makes the game build the ped from the wardrobe.
-bool rebuildStoryCharacter(uint32_t hash) {
+bool rebuildStoryCharacter(uint32_t hash, bool keepRebuiltLook) {
     if (!hash) return false;
     Changing busy;
     loadOriginal();
@@ -469,14 +469,24 @@ bool rebuildStoryCharacter(uint32_t hash) {
         return false;
     }
     const int hp = playing ? ENTITY::GET_ENTITY_HEALTH(cur) : 0;
-    const uint64_t model = playing ? modelOf(cur) : 0;
+    const uint64_t currentModel = playing ? modelOf(cur) : 0;
 
     Ped temp;
     std::unique_ptr<ViewHold> view;  // the picture stays where you are until you're back on your spot
     if (playing) view.reset(new ViewHold());
     if (playing) {
         // Hold the model until the stand-in exists. Releasing it first lets the game unload it.
-        if (model && !loadModel(model, 8000)) util::log("wardrobe rebuild: model didn't report loaded");
+        uint64_t model = currentModel;
+        bool loaded = false;
+        if (keepRebuiltLook && nativeOk(0x39FE8C2E5FF208F9ull)) {
+            const uint64_t storyModel = vh::invoke<uint64_t>(0x39FE8C2E5FF208F9ull, hash);
+            if ((storyModel >> 32) && storyModel != model) {
+                loaded = loadModel(storyModel, 2500);
+                if (loaded) model = storyModel;
+                else releaseModel(storyModel);
+            }
+        }
+        if (model && !loaded && !loadModel(model, 8000)) util::log("wardrobe rebuild: model didn't report loaded");
         QuietSpawn quiet;
         const bool made = model && createPed(model, vec(pos.x, pos.y, pos.z + 0.5f), h, &temp);
         if (model) releaseModel(model);
@@ -551,7 +561,8 @@ bool rebuildStoryCharacter(uint32_t hash) {
             ENTITY::SET_ENTITY_HEADING(np, h);
         }
         if (view) view->keep("before the takeover");
-        if (!takeControl(np)) {
+        // A recovery uses the newly spawned look as-is. The fresh-player path can replay the old look.
+        if (!takeControl(np, keepRebuiltLook ? FALSE : TRUE)) {
             if (hidNew) hide(np, false);
             show(np);
             util::log("wardrobe rebuild: control didn't return to 0x%08X", hash);

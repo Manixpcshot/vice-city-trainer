@@ -1274,8 +1274,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.2: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.2: F8");
+    util::log("Vodka Trainer 0.10.3: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.3: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {

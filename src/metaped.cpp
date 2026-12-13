@@ -791,6 +791,45 @@ unsigned appearanceMask(const Ped& p) {
     return read(p, &categories, nullptr) ? appearanceMask(categories) : 0;
 }
 
+bool renderableStoryAppearance(const Ped& p) {
+    if (!game::exists(p) || !PED::IS_PED_READY_TO_RENDER(p) || !ENTITY::IS_ENTITY_VISIBLE(p) ||
+        (nativeExists(0xB050D415E44AFE9Dull) && ENTITY::GET_ENTITY_ALPHA(p) < 128)) return false;
+    std::vector<uint32_t> categories;
+    if (!read(p, &categories, nullptr)) return false;
+    const unsigned mask = appearanceMask(categories);
+    if (!(mask & Head)) return false;
+    if (mask & Body) return true;
+
+    // Jason's visible wardrobe can omit the bare-body layers while top and bottom meshes are present.
+    bool upper = false, lower = false;
+    for (uint32_t category : categories) {
+        switch (category) {
+        case 0xE067789Fu: case 0xF6DA9DB6u: case 0x98647411u: case 0x596DBAB8u:
+        case 0x1FA32872u: case 0x12E116B2u: case 0xDBF778A1u:
+            return true;
+        case kBaseTops: case 0xB094E700u: case 0x05DCC7A8u:
+        case kBodyUppers: case 0xCFDFF07Du: case 0x71D870ADu:
+        case 0x1B3E549Cu: case 0xD0C4E8D3u: case 0xC4F25EB5u:
+        case 0xB7174333u: case 0x2530336Du: case 0x1D36A415u:
+        case 0x3F50F104u: case 0xCDC8E407u: case 0xC18815D6u:
+        case 0x690FFEE0u: case 0x2CAA4535u: case 0x332E92D8u:
+        case 0x70D4BE6Au: case 0x0818A780u: case 0x7C3C43E7u:
+        case 0xB82D0DBAu: case 0xAD664D61u: case 0x53D302D9u:
+        case 0xE06D30CEu: case 0xECE2D351u: case 0x9DEBFCC2u:
+            upper = true;
+            break;
+        case kBaseBottoms: case 0x6EDE472Eu: case 0x121D2B2Bu:
+        case kBodyLowers: case 0x4B894C48u: case 0xA684DF51u:
+        case 0x1D4C528Au: case 0xC9A23663u: case 0xAED56539u:
+        case 0x917311A8u: case 0x49C12CE0u: case 0xF5D208E9u:
+        case 0xA0E3AB7Fu: case 0xDAB87ACEu: case 0xFC364CF7u:
+            lower = true;
+            break;
+        }
+    }
+    return upper && lower;
+}
+
 bool stableAppearance(const Ped& p, unsigned required, const Ped& controller) {
     if (!required) return true;
     int consistent = 0;

@@ -89,7 +89,7 @@ inline constexpr const char* kNpcInScene = "That ped is part of a story scene: M
 // Despawn and spawn a story character again so the ped is built from the wardrobe.
 // If you are that character, control, position and seat come back to the new ped.
 // Waits: worker fiber only.
-bool rebuildStoryCharacter(uint32_t charHash);
+bool rebuildStoryCharacter(uint32_t charHash, bool keepRebuiltLook = false);
 bool transformed();                           // you're controlling another ped (a model change, or an NPC you took over)
 Ped basePed();                                // your story character, even while you're another ped
 uint32_t originalCharacter();                 // its persistent-character hash when known (0 if not)
@@ -568,6 +568,7 @@ int inventoryOf(const Ped& p);                                        // -1: not
 // is cleared first (kept for Restore Story Outfit), so the game's next dressing is the wardrobe too.
 bool dressFromWardrobe(bool keepStory = true);
 std::vector<uint32_t> wornItems();  // what the wardrobe of the lead you are says they wear (items)
+std::vector<uint32_t> wornItemsFor(uint32_t character);
 std::vector<uint32_t> shopOutfitItems();
 size_t applyShopOutfit(const Ped& p, const std::vector<uint32_t>& items, std::vector<uint32_t>* fitted = nullptr);
 uint32_t heldOutfit();              // the outfit the game holds for the lead you are now (0 none)
@@ -669,6 +670,7 @@ void removePiece(const Ped& p, uint32_t item);                       // an item 
 enum AppearancePart : unsigned { Head = 1, Body = 2, Hair = 4 };
 unsigned appearanceMask(const std::vector<uint32_t>& categories);
 unsigned appearanceMask(const Ped& p);
+bool renderableStoryAppearance(const Ped& p);
 bool stableAppearance(const Ped& p, unsigned required, const Ped& controller = {}); // worker fiber; controller defaults to p
 bool hasBody(const std::vector<uint32_t>& categories);               // both body layers (basetops + basebottoms, or a story model's bodyuppers + bodylowers)
 std::string name(uint32_t category);          // "tshirts", or the hash

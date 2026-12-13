@@ -643,12 +643,15 @@ bool apply(int w, const Ped& p, bool quiet, bool overlay = true) {
     const unsigned integrity = metaped::appearanceMask(p) | g_integrity[w] | metaped::Head;
     const looks::Result r = looks::wearFrom(p, st.model, st.look, &why);
     g_lastApply = util::now();
-    if (r == looks::Result::Done && !metaped::stableAppearance(p, integrity)) {
+    if (game::me() == p && ((r == looks::Result::Done && !metaped::stableAppearance(p, integrity)) ||
+                           !metaped::renderableStoryAppearance(p))) {
         util::log("Appearance integrity check failed for %s; restoring the story outfit", whoName(w));
         g_st[w].on = false;
+        g_back[w].recoveryPending = true;
         g_paused[w] = true;
+        save();
         std::string recovery;
-        if (!restoreWardrobeInPlace(&recovery)) util::log("Appearance recovery: %s", recovery.c_str());
+        if (!restoreCurrentLook(&recovery)) util::log("Appearance recovery: %s", recovery.c_str());
         g_applying = false;
         return false;
     }
@@ -851,7 +854,13 @@ bool restoreAppearance(int w, std::string* why, bool rebuild) {
     const auto isHead = [](const metaped::Worn& piece) {
         return metaped::appearanceMask(std::vector<uint32_t>{piece.cat}) & metaped::Head;
     };
-    const auto visible = [&] {
+    const auto donorModel = [&] {
+        const uint64_t model = game::modelOf(p);
+        return model && (model == g_st[w].model || model == util::modelKey("cs_raul") ||
+            model == util::modelKey("cs_vicki") || model == util::modelKey("cs_mandy"));
+    };
+    const bool knownHead = std::any_of(identity.begin(), identity.end(), isHead);
+    const auto originalHead = [&] {
         std::vector<metaped::Worn> on;
         if (!ready() || !piecesOn(p, &on)) return false;
         for (const auto& expected : identity) {
@@ -866,34 +875,68 @@ bool restoreAppearance(int w, std::string* why, bool rebuild) {
         WardrobeGuard() { wardrobe::recordHeld(false); }
         ~WardrobeGuard() { wardrobe::recordHeld(true); }
     } guard;
-    const auto dress = [&] {
-        if (!ready()) return false;
-        wardrobe::clearHeldOutfitFor(lead);
-        if (!metaped::dress(p, {}, why)) return false;
-        WAIT(800);
-        return metaped::stableAppearance(p, bareMinimum, controller) && visible();
+    const auto settled = [&] {
+        int samples = 0;
+        for (int i = 0; i < 20 && ready(); ++i) {
+            samples = !donorModel() && metaped::renderableStoryAppearance(p) ? samples + 1 : 0;
+            if (samples >= 3) return true;
+            WAIT(100);
+        }
+        return false;
     };
-    if (!dress()) {
+    const auto reveal = [&] {
+        if (!ready()) return;
+        if (nativeExists(0xB88626548BB4610Bull)) ENTITY::RESET_ENTITY_ALPHA(p);
+        ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
+    };
+    const auto dressWardrobe = [&] {
+        if (!ready() || donorModel()) return false;
+        const auto items = wardrobe::wornItemsFor(lead);
+        if (items.empty() || !ready() || !metaped::dress(p, items, why)) return false;
+        WAIT(600);
+        return settled();
+    };
+
+    // An empty dress request reuses the live look. On a teeth-only ped it can reapply the donor or the broken mesh.
+    const bool damaged = !ready() || donorModel() || !metaped::renderableStoryAppearance(p);
+    bool rebuilt = false;
+    if (damaged || (knownHead && !originalHead()) || (!knownHead && g_st[w].model)) {
         if (!rebuild || !safeContext() || (active && !ready()))
-            return fail("The original head or hair did not return");
-        util::log("Appearance recovery: rebuilding %s once after in-place dressing did not restore the head", whoName(w));
+            return fail("The story body needs a manual rebuild");
+        util::log("Appearance recovery: %s body rebuild, damaged=%d model=%016llX", whoName(w), damaged,
+            (unsigned long long)(game::exists(p) ? game::modelOf(p) : 0));
         wardrobe::clearHeldOutfitFor(lead);
-        if (!game::rebuildStoryCharacter(lead)) return fail("The game did not rebuild the story character");
+        if (!game::rebuildStoryCharacter(lead, true)) return fail("The game did not rebuild the story character");
+        rebuilt = true;
         if (active) controller = game::me();
         p = active ? controller : targetPed();
-        if (!dress() && (!ready() || !metaped::stableAppearance(p, bareMinimum, controller) || !visible()))
-            return fail("The original head or hair did not return after rebuilding");
+        reveal();
+        if (!ready() || donorModel()) return fail("The game brought back the replacement model");
+
+        // Ask the original model for its own full look when the fresh ped still has a donor head.
+        // Never replay the saved outfit snapshot into a broken ped.
+        if ((knownHead && !originalHead()) || (!knownHead && g_st[w].model) || !settled()) {
+            std::string ownWhy;
+            if (looks::wear(p, 0, &ownWhy) != looks::Result::Done) {
+                util::log("Appearance recovery: %s default look: %s", whoName(w), ownWhy.c_str());
+                if (!knownHead || !originalHead()) return fail("The original model's default look could not be loaded");
+            }
+            reveal();
+        }
     }
-    if (!original.empty()) {
+    if (!settled() && !dressWardrobe()) return fail("The rebuilt body is still not visible");
+    if (!rebuilt && !original.empty()) {
         Diff diff;
         if (!exact(w, original, p, &diff, controller))
             return fail("Some pieces of the original outfit could not be restored");
     }
-    if (!metaped::stableAppearance(p, required, controller) || !visible())
+    if (!rebuilt && (!metaped::stableAppearance(p, required, controller) || !originalHead()))
         return fail("The original appearance could not be verified");
+    if (!settled()) return fail("The rebuilt body is still not visible");
     back.recoveryPending = false;
     back.restored = true;
     piecesOn(p, &back.self);
+    if (rebuilt) back.before.clear();
     if (why) why->clear();
     save();
     return true;
@@ -967,6 +1010,10 @@ int start(uint64_t model, int index, std::string* why) {
     Ped me = game::me();
     int w = who(me);
     if (w < 0) { if (why) *why = i18n::tr("you aren't Jason or Lucia right now"); return 0; }
+    if (g_back[w].recoveryPending || !metaped::renderableStoryAppearance(me)) {
+        if (why) *why = "Restore the story body before applying another look";
+        return 0;
+    }
     std::string lw;
     const int n = looks::countOf(me, model, &lw);
     if (n <= 0) { if (why) *why = n < 0 ? lw : i18n::tr("it has no look of its own in the game's outfit data"); return 0; }
@@ -1002,10 +1049,12 @@ int start(uint64_t model, int index, std::string* why) {
     }
     const State before = g_st[w];
     g_st[w] = {model, std::max(0, std::min(index, n - 1)), true};
+    save();  // Keep the clean reference even if applying the donor interrupts this session.
     g_paused[w] = false;
     g_winCount = 0;
     if (!apply(w, me, false)) {
-        g_st[w] = before;
+        if (g_st[w].on) g_st[w] = before;
+        save();
         if (switched) {  // you're the other lead now: say so, and don't become the model instead
             util::notify(i18n::tr("You're %s now, but the game didn't put %s's look on: try again").c_str(), whoName(w), modelLabel(model).c_str());
             return -1;

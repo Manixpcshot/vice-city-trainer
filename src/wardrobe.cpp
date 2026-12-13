@@ -3155,11 +3155,14 @@ void tick(double now) {
 
 // Wear Their Look's way back: what the wardrobe of the lead you are says they wear (items; none when you aren't one).
 std::vector<uint32_t> wornItems() {
-    std::vector<uint32_t> v;
     const std::string who = controlledName(game::me());
-    if (who != "Jason" && who != "Lucia") return v;
+    return wornItemsFor(who == "Jason" ? kJason : who == "Lucia" ? kLucia : 0);
+}
+std::vector<uint32_t> wornItemsFor(uint32_t character) {
+    std::vector<uint32_t> v;
+    if (character != kJason && character != kLucia) return v;
     const int keepWho = g_who;
-    g_who = who == "Jason" ? 1 : 2;
+    g_who = character == kJason ? 1 : 2;
     if (reload())
         for (const Owned& o : g_c.items)
             if (o.worn && !isBody(o.item)) v.push_back(o.item);
