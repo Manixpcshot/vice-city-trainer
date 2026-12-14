@@ -1,3 +1,13 @@
+## 0.10.13
+
+- Refreshed the F8 overlay with clearer active tabs, more visible selections, compact controls, and a redesigned armory preview.
+- Persian layouts mirror menu controls, weapon names and status messages.
+
+## ۰٫۱۰٫۱۳
+
+- منوی F8 با تب فعال مشخص‌تر، ردیف انتخاب‌شدهٔ خواناتر و پیش‌نمایش تازهٔ اسلحه‌خانه بازطراحی شد.
+- چیدمان فارسی، کنترل‌ها، نام اسلحه‌ها و پیام‌های وضعیت را راست‌چین می‌کند.
+
 ## 0.10.12
 
 - Spawn eight motorcycles under **Cars → Aircraft & Bikes**.
