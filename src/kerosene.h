@@ -246,7 +246,7 @@ Result remove(int slot);
 // first option looks for the records on the worker fiber (a few seconds); the ones found are kept while they hold a
 // heat, so the icon switches after it act at once. Game build 1.0.2.1 only. UI fiber.
 namespace heat {
-void clearHeat();            // the red stars: every record's heat level to 0 ("Heat cleared")
+bool clearHeat(std::function<bool()> active = {});            // the red stars: every record's heat level to 0 ("Heat cleared")
 void clearIdentification();  // the clothing, appearance and vehicle icons off
 std::string levelText();     // the highest heat level in the records found ("-" none, "..." while looking)
 bool* outfitIcon();          // the icon switches: off erases that part of the description (saved), on writes it back

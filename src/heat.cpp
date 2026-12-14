@@ -294,9 +294,10 @@ void icons(const char* label) {
 }
 }  // namespace
 
-void clearHeat() {
-    if (!supported()) return;
-    start("Clearing the heat", [] {
+bool clearHeat(std::function<bool()> active) {
+    if (!supported()) return false;
+    return start("Clearing the heat", [active] {
+        if (active && !active()) return;
         int cleared = 0, top = 0;
         auto clear = [&](uintptr_t r) {
             uint32_t tier = 0;
@@ -305,6 +306,7 @@ void clearHeat() {
         for (const Rec& r : g_recs) clear(r.at);  // the known ones at once: the game ends the heat as soon as they're 0
         uintptr_t found[kMaxRecords];
         const int n = find(found, kMaxRecords);   // and any others
+        if (active && !active()) return;
         for (int i = 0; i < n; ++i) clear(found[i]);
         forgetGone();
         util::log("heat: %d record(s) cleared (highest heat level %d)", cleared, top);

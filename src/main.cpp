@@ -42,7 +42,7 @@ constexpr Row profileRows[] = {
     {Option::Lucia, "Lucia's Profile", "Left / right to choose, Enter to apply"},
     {Option::Relationship, "Relationship", "Set Jason and Lucia's relationship"},
     {Option::WantedLevel, "Wanted Level", "Left / right to set 0 to 5 stars"},
-    {Option::WantedLock, "Lock Wanted", "Hold selected stars; lock 0 for no police"}
+    {Option::WantedLock, "Lock Wanted", "At zero, clear Heat and make police ignore you"}
 };
 constexpr Row carRows[] = {
     {Option::VehicleGod, "Indestructible Car", "Protect your current vehicle and tyres"},
@@ -253,6 +253,9 @@ struct MenuState {
     int wanted = 0;
     int lockedWanted = 0;
     bool wantedLock = false;
+    bool heatPending = false;
+    Ped policeIgnored;
+    Ped manualHeatPed;
     int fitnessValues[5] = {50, 50, 1, 1, 1};
     uint32_t fitnessCharacter = 0;
     bool fitnessLoaded = false;
@@ -1072,6 +1075,55 @@ bool changeWanted(const Ped& p, int level, bool remember) {
     return true;
 }
 
+constexpr uint64_t policeIgnoreNative = 0x3CDC5451252F7504ull;
+
+void stopPoliceIgnore() {
+    menu.heatPending = false;
+    if (game::exists(menu.policeIgnored) && nativeExists(policeIgnoreNative)) {
+        PLAYER::SET_POLICE_IGNORE_PLAYER(menu.policeIgnored, FALSE);
+    }
+    menu.policeIgnored = {};
+}
+
+void clearManualHeat(const Ped& ped) {
+    if (menu.manualHeatPed != ped) {
+        menu.manualHeatPed = {};
+        return;
+    }
+    if (wantedAvailable() && canPlay(ped) && !jobs::busy() && PLAYER::GET_PLAYER_WANTED_LEVEL(ped) == 0 &&
+        heat::clearHeat([ped] {
+            return game::me() == ped && canPlay(ped) && PLAYER::GET_PLAYER_WANTED_LEVEL(ped) == 0;
+        })) {
+        menu.manualHeatPed = {};
+    }
+}
+
+void maintainWantedLock(const Ped& ped) {
+    if (!menu.wantedLock || !wantedAvailable() || !canPlay(ped)) return;
+    if (menu.lockedWanted != 0) {
+        stopPoliceIgnore();
+        changeWanted(ped, wantedTarget(menu.lockedWanted), true);
+        return;
+    }
+
+    const bool newPed = menu.policeIgnored != ped;
+    if (newPed) stopPoliceIgnore();
+    if (nativeExists(policeIgnoreNative)) {
+        PLAYER::SET_POLICE_IGNORE_PLAYER(ped, TRUE);
+        menu.policeIgnored = ped;
+    }
+    menu.heatPending |= newPed || PLAYER::GET_PLAYER_WANTED_LEVEL(ped) > 0;
+    changeWanted(ped, 0, true);
+
+    // Search only after enabling the lock, taking control of a new ped, or seeing new wanted stars.
+    if (menu.heatPending && !jobs::busy() && PLAYER::GET_PLAYER_WANTED_LEVEL(ped) == 0 &&
+        heat::clearHeat([ped] {
+            return menu.wantedLock && menu.lockedWanted == 0 && game::me() == ped && canPlay(ped);
+        })) {
+        menu.heatPending = false;
+    }
+}
+
 bool restoreSavedStats() {
     bool verified = true;
     for (int who = 0; who < 2; ++who) {
@@ -1170,6 +1222,8 @@ void fixGame(const Ped& p, Option action) {
     if (action == Option::FixGame) {
         menu.healthOn = menu.ammoOn = menu.focusOn = menu.staminaOn = menu.vehicleOn = false;
         menu.wantedLock = false;
+        stopPoliceIgnore();
+        menu.manualHeatPed = {};
         menu.profileLoaded = menu.fitnessLoaded = false;
         vtrackers::cancelPending();
         applyHealth({});
@@ -1248,6 +1302,14 @@ void perform(Option option, int choice, const Ped& ped) {
         if (nativeExists(carNative) && nativeExists(tyresGet) && nativeExists(tyresSet)) menu.vehicleOn = !menu.vehicleOn;
         else report("Vehicle protection unavailable");
         return;
+    case Option::WantedLock:
+        if (menu.wantedLock) {
+            menu.wantedLock = false;
+            stopPoliceIgnore();
+            report("Wanted lock disabled");
+            return;
+        }
+        break;
     case Option::Cash:
         menu.cashOn = !menu.cashOn;
         menu.nextCash = 0;
@@ -1294,16 +1356,23 @@ void perform(Option option, int choice, const Ped& ped) {
     case Option::WantedLevel:
     case Option::WantedLock: {
         if (!wantedAvailable()) { report("Wanted control is unavailable"); break; }
-        if (option == Option::WantedLock && menu.wantedLock) {
-            menu.wantedLock = false;
-            report("Wanted lock disabled");
+        const int level = wantedTarget(choice);
+        if (level == 0 && (menu.wantedLock || option == Option::WantedLock) && !nativeExists(policeIgnoreNative)) {
+            report("Police ignore is unavailable in this build");
             break;
         }
-        const int level = wantedTarget(choice);
         if (!changeWanted(ped, level, true)) { report("Wanted change was not applied"); break; }
         menu.wanted = level;
+        menu.manualHeatPed = {};
         if (option == Option::WantedLock) menu.wantedLock = true;
-        if (menu.wantedLock) menu.lockedWanted = level;
+        if (menu.wantedLock) {
+            menu.lockedWanted = level;
+            menu.heatPending = level == 0;
+            maintainWantedLock(ped);
+        } else if (level == 0) {
+            menu.manualHeatPed = ped;
+            clearManualHeat(ped);
+        }
         report(util::fmt(tr("Wanted: %d stars"), level));
         break;
     }
@@ -1640,8 +1709,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.13: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.13: F8");
+    util::log("Vodka Trainer 0.10.14: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.14: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
@@ -1649,9 +1718,11 @@ void interfaceScript() {
             relation::tick(util::now());
             if (!menu.busy) {
                 const auto time = GetTickCount64();
-                if (menu.wantedLock && time >= nextWanted && wantedAvailable()) {
+                if ((menu.wantedLock || menu.manualHeatPed.valid()) && time >= nextWanted) {
                     nextWanted = time + 750;
-                    changeWanted(game::me(), wantedTarget(menu.lockedWanted), true);
+                    const auto ped = game::me();
+                    if (menu.wantedLock) maintainWantedLock(ped);
+                    else clearManualHeat(ped);
                 }
             }
             if (menu.open && menu.page == 5) {

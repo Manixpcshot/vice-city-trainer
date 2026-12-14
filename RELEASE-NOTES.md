@@ -1,3 +1,11 @@
+## 0.10.14
+
+- Lock Wanted at zero clears Heat and makes police ignore the controlled character. Unlock or Restore Game releases police ignore. Applying zero stars also requests a one-time Heat clear.
+
+## ۰٫۱۰٫۱۴
+
+- قفل تعقیب روی صفر، Heat را پاک می‌کند و دستور نادیده‌گرفتن شخصیت را به پلیس می‌دهد. باز کردن قفل یا ترمیم بازی این اثر را خاموش می‌کند. اعمال صفر ستاره هم یک بار Heat را پاک می‌کند.
+
 ## 0.10.13
 
 - Refreshed the F8 overlay with clearer active tabs, more visible selections, compact controls, and a redesigned armory preview.
