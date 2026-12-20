@@ -1,1 +1,4 @@
 101 RCDATA "build/vice-story-import.exe"
+102 RCDATA "assets/f8/coast.jpg"
+103 RCDATA "assets/f8/garage.jpg"
+104 RCDATA "assets/f8/skyline.jpg"

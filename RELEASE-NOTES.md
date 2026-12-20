@@ -1,3 +1,11 @@
+## 0.10.20
+
+- The F8 menu has three built-in header images and short opening and tab transitions. It honors the Windows animation setting and uses the plain header if a texture is unavailable.
+
+## ۰٫۱۰٫۲۰
+
+- منوی F8 سه تصویر داخلی برای سربرگ دارد. باز شدن منو و عوض شدن تب با انیمیشن کوتاه همراه است. انیمیشن از تنظیم ویندوز پیروی می‌کند و اگر تصویر بارگذاری نشود، سربرگ ساده نمایش داده می‌شود.
+
 ## 0.10.19
 
 - Fill BuckMe now credits only the remaining headroom under the selected total BuckMe cap. It skips balances at or above the cap and reverts a credit if the game does not confirm the expected balance.

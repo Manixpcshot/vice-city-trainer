@@ -185,6 +185,7 @@ constexpr Page pages[] = {
     {"FIX GAME", fixRows, std::size(fixRows)}
 };
 constexpr int pageCount = std::size(pages);
+constexpr int profilePage = 1, carsPage = 2, moneyPage = 3;
 constexpr int outfitPage = 4;
 constexpr Page storyPage{"Story Saves", storyRows, std::size(storyRows)};
 constexpr Page aircraftPage{"Aircraft & Bikes", aircraftRows, std::size(aircraftRows)};
@@ -217,6 +218,9 @@ constexpr const char* checkingLabels[] = {"$15,000", "$100,000", "$500,000", "$2
 
 struct MenuState {
     bool open = false;
+    bool animate = true;
+    ULONGLONG openedAt = 0;
+    ULONGLONG pageChangedAt = 0;
     bool persian = false;
     bool supported = false;
     int page = 0;
@@ -316,6 +320,7 @@ void back() {
 void changePage() {
     menu.storyOpen = menu.aircraftOpen = false;
     menu.page = (menu.page + 1) % pageCount;
+    menu.pageChangedAt = GetTickCount64();
     menu.selected = 0;
     menu.profileLoaded = false;
     menu.fitnessLoaded = false;
@@ -356,6 +361,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
     if (repeated || released) return;
     if (key == kMenuKey) {
         menu.open = !menu.open;
+        if (menu.open) menu.openedAt = menu.pageChangedAt = GetTickCount64();
         util::log("Vodka Trainer: F8 %s menu", menu.open ? "opened" : "closed");
         return;
     }
@@ -1488,6 +1494,49 @@ std::string rowValue(Option option) {
     }
 }
 
+int loadHeaderArt(int resourceId, const wchar_t* name) {
+    const auto resource = FindResourceW(g_module, MAKEINTRESOURCEW(resourceId), MAKEINTRESOURCEW(10));
+    if (!resource) return -1;
+    const auto loaded = LoadResource(g_module, resource);
+    const auto* data = loaded ? LockResource(loaded) : nullptr;
+    const DWORD size = SizeofResource(g_module, resource);
+    if (!data || !size) return -1;
+
+    const auto path = util::dataDir() + name;
+    const HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE) {
+        DWORD written = 0;
+        const bool ok = WriteFile(file, data, size, &written, nullptr) && written == size;
+        CloseHandle(file);
+        if (!ok) {
+            DeleteFileW(path.c_str());
+            return -1;
+        }
+    } else {
+        WIN32_FILE_ATTRIBUTE_DATA existing{};
+        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &existing) ||
+            (existing.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
+            existing.nFileSizeHigh || existing.nFileSizeLow != size) {
+            return -1;
+        }
+    }
+    return createTexture(util::toUtf8(path).c_str());
+}
+
+int headerArt(int page) {
+    // Load each small texture at most once in a session. Plain headers work if loading fails.
+    if (page == carsPage) {
+        static const int garage = loadHeaderArt(103, L"f8-garage-v1.jpg");
+        return garage;
+    }
+    if (page == profilePage || page == moneyPage) {
+        static const int skyline = loadHeaderArt(104, L"f8-skyline-v1.jpg");
+        return skyline;
+    }
+    static const int coast = loadHeaderArt(102, L"f8-coast-v1.jpg");
+    return coast;
+}
+
 int weaponTexture(const weapons::CatalogWeapon& weapon) {
     static std::map<uint32_t, int> textures;
     auto [texture, first] = textures.try_emplace(weapon.hash, -1);
@@ -1516,8 +1565,8 @@ extern "C" void f8Text(const char* label, float x, float y, float width, float s
     drawText(text.c_str(), x, y, size, color, align);
 }
 
-extern "C" void f8Image(int32_t texture, float x, float y, float w, float h) noexcept {
-    drawImage(texture, x, y, w, h, 1.f);
+extern "C" void f8Image(int32_t texture, float x, float y, float w, float h, float opacity) noexcept {
+    drawImage(texture, x, y, w, h, opacity);
 }
 
 extern "C" const char* f8WeaponName(size_t index) noexcept {
@@ -1565,13 +1614,18 @@ void drawMenu(float scale) {
             rows[i] = {row.title, detail, value.c_str(), static_cast<uint8_t>(adjustable)};
         }
     }
+    const auto now = GetTickCount64();
+    const auto progress = [now](ULONGLONG began, ULONGLONG duration) {
+        return menu.animate ? static_cast<float>(std::min(now - began, duration)) / static_cast<float>(duration) : 1.f;
+    };
     const char* status = !menu.supported ? "Waiting for a supported game session" :
                          menu.busy ? "Working..." :
-                         GetTickCount64() < menu.statusUntil ? menu.status.c_str() : nullptr;
+                         now < menu.statusUntil ? menu.status.c_str() : nullptr;
     const F8MenuFrame frame{
         tabs.data(), tabs.size(), rows.data(), static_cast<size_t>(page.count), isArmory ? &armory : nullptr,
         menu.storyOpen || menu.aircraftOpen ? page.label : nullptr, status, static_cast<size_t>(menu.page),
-        static_cast<size_t>(menu.selected), scale, static_cast<uint8_t>(menu.persian), static_cast<uint8_t>(menu.supported)
+        static_cast<size_t>(menu.selected), scale, progress(menu.openedAt, 150), progress(menu.pageChangedAt, 170),
+        headerArt(menu.page), static_cast<uint8_t>(menu.persian), static_cast<uint8_t>(menu.supported)
     };
     vice_f8_draw(&frame, &host);
 }
@@ -1590,9 +1644,13 @@ void interfaceScript() {
     util::Ini prefs;
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
+    BOOL animationsEnabled = TRUE;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animationsEnabled, 0)) {
+        menu.animate = animationsEnabled != FALSE;
+    }
     models::load();
-    util::log("Vodka Trainer 0.10.19: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.19: F8");
+    util::log("Vodka Trainer 0.10.20: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.20: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {

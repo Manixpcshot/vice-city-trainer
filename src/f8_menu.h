@@ -32,6 +32,9 @@ struct F8MenuFrame {
     size_t selectedTab;
     size_t selectedRow;
     float scale;
+    float openProgress;
+    float artProgress;
+    int32_t headerArt; // -1 when the texture is unavailable
     uint8_t rightToLeft;
     uint8_t supported;
 };
@@ -39,7 +42,7 @@ struct F8MenuFrame {
 extern "C" {
 typedef void F8DrawRect(float x, float y, float w, float h, uint32_t color);
 typedef void F8DrawText(const char* label, float x, float y, float maxWidth, float size, uint32_t color, int32_t align);
-typedef void F8DrawImage(int32_t texture, float x, float y, float w, float h);
+typedef void F8DrawImage(int32_t texture, float x, float y, float w, float h, float opacity);
 typedef const char* F8WeaponName(size_t index);
 }
 

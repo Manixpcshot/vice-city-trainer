@@ -32,6 +32,9 @@ struct MenuFrame {
     selected_tab: usize,
     selected_row: usize,
     scale: f32,
+    open_progress: f32,
+    art_progress: f32,
+    header_art: i32,
     right_to_left: u8,
     supported: u8,
 }
@@ -40,7 +43,7 @@ struct MenuFrame {
 struct MenuHost {
     rect: extern "C" fn(f32, f32, f32, f32, u32),
     text: extern "C" fn(*const c_char, f32, f32, f32, f32, u32, i32),
-    image: extern "C" fn(i32, f32, f32, f32, f32),
+    image: extern "C" fn(i32, f32, f32, f32, f32, f32),
     weapon_name: extern "C" fn(usize) -> *const c_char,
 }
 
@@ -74,6 +77,11 @@ const ARMORY_PITCH: f32 = 0.045;
 const ARMORY_ROW_HEIGHT: f32 = 0.040;
 const ARMORY_BOTTOM: f32 = ARMORY_TOP + (ARMORY_ROWS - 1) as f32 * ARMORY_PITCH + ARMORY_ROW_HEIGHT;
 
+fn ease_out(progress: f32) -> f32 {
+    let remaining = 1.0 - progress.clamp(0.0, 1.0);
+    1.0 - remaining * remaining
+}
+
 #[derive(Clone, Copy)]
 enum Align {
     Start = 0,
@@ -86,15 +94,20 @@ struct Canvas<'a> {
     host: &'a MenuHost,
     scale: f32,
     rtl: bool,
+    offset: f32,
 }
 
 impl Canvas<'_> {
     fn x(&self, x: f32, width: f32) -> f32 {
-        ORIGIN_X + if self.rtl { WIDTH - x - width } else { x } * self.scale
+        ORIGIN_X + if self.rtl { WIDTH - x - width - self.offset } else { x + self.offset } * self.scale
     }
 
     fn rect(&self, x: f32, y: f32, w: f32, h: f32, color: u32) {
         (self.host.rect)(self.x(x, w), ORIGIN_Y + y, w * self.scale, h, color);
+    }
+
+    fn image(&self, texture: i32, x: f32, y: f32, w: f32, h: f32, opacity: f32) {
+        (self.host.image)(texture, self.x(x, w), ORIGIN_Y + y, w * self.scale, h, opacity);
     }
 
     fn label(&self, label: *const c_char, x: f32, y: f32, width: f32, size: f32, color: u32, align: Align) {
@@ -104,7 +117,7 @@ impl Canvas<'_> {
 
     fn weapon_art(&self, armory: &Armory, x: f32, y: f32, w: f32, h: f32) {
         if armory.texture >= 0 {
-            (self.host.image)(armory.texture, self.x(x, w), ORIGIN_Y + y, w * self.scale, h);
+            self.image(armory.texture, x, y, w, h, 1.0);
             return;
         }
 
@@ -236,7 +249,10 @@ unsafe extern "C" fn vice_f8_draw(frame: *const MenuFrame, host: *const MenuHost
     let tabs = unsafe { slice::from_raw_parts(frame.tabs, frame.tab_count) };
     let rows = unsafe { slice::from_raw_parts(frame.rows, frame.row_count) };
     let armory = unsafe { frame.armory.as_ref() };
-    let canvas = Canvas { host, scale: frame.scale, rtl: frame.right_to_left != 0 };
+    let canvas = Canvas {
+        host, scale: frame.scale, rtl: frame.right_to_left != 0,
+        offset: -0.021 * (1.0 - ease_out(frame.open_progress)),
+    };
     let content_bottom = if armory.is_some() {
         ARMORY_BOTTOM
     } else {
@@ -249,15 +265,24 @@ unsafe extern "C" fn vice_f8_draw(frame: *const MenuFrame, host: *const MenuHost
     canvas.rect(0.0, 0.0, WIDTH, footer + FOOTER_HEIGHT, BORDER);
     canvas.rect(0.001, 0.001, WIDTH - 0.002, footer + FOOTER_HEIGHT - 0.002, PANEL);
     canvas.rect(0.002, 0.002, WIDTH - 0.004, 0.083, RAIL);
+    const KEY_WIDTH: f32 = 0.056;
+    const ART_WIDTH: f32 = 0.198;
+    const ART_X: f32 = WIDTH - INSET - KEY_WIDTH - 0.012 - ART_WIDTH;
+    let title_width = if frame.header_art >= 0 { ART_X - 0.050 } else { 0.485 };
+    if frame.header_art >= 0 {
+        canvas.rect(ART_X - 0.001, 0.008, ART_WIDTH + 0.002, 0.068, BORDER);
+        canvas.rect(ART_X, 0.009, ART_WIDTH, 0.066, PANEL);
+        canvas.image(frame.header_art, ART_X, 0.009, ART_WIDTH, 0.066, ease_out(frame.art_progress));
+    }
     canvas.rect(INSET, 0.024, 0.004, 0.036, ACCENT);
     let title_y = if frame.subpage.is_null() { 0.024 } else { 0.013 };
-    canvas.label(c"Vice City Trainer".as_ptr(), INSET + 0.015, title_y, 0.485, 0.029, WHITE, Start);
+    canvas.label(c"Vice City Trainer".as_ptr(), INSET + 0.015, title_y, title_width, 0.029, WHITE, Start);
     if !frame.subpage.is_null() {
-        canvas.label(frame.subpage, INSET + 0.015, 0.048, 0.485, 0.016, ACCENT, Start);
+        canvas.label(frame.subpage, INSET + 0.015, 0.048, title_width, 0.016, ACCENT, Start);
     }
-    const KEY_WIDTH: f32 = 0.056;
     canvas.rect(WIDTH - INSET - KEY_WIDTH, 0.025, KEY_WIDTH, 0.032, TILE);
     canvas.label(c"F8".as_ptr(), WIDTH - INSET - KEY_WIDTH / 2.0, 0.032, KEY_WIDTH - 0.008, 0.016, WHITE, Center);
+    canvas.rect(INSET, 0.088, INNER, 0.001, BORDER);
 
     canvas.rect(INSET, LIST_TOP - 0.005, RAIL_WIDTH, footer - LIST_TOP - 0.002, RAIL);
     for (index, &tab) in tabs.iter().enumerate() {
