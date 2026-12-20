@@ -3,64 +3,54 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Vice City Trainer</title>
+  <title>Vice City Trainer Setup</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="setup.js"></script>
 </head>
 <body>
   <main class="window">
-    <aside class="artwork">
-      <div class="art-top">
-        <span class="brand-mark" aria-hidden="true">VI</span>
-        <span class="brand-name" dir="ltr">VICE CITY<br>TRAINER</span>
-      </div>
-      <span class="build-number" id="build-number" dir="ltr" hidden></span>
-    </aside>
+    <aside class="artwork" aria-hidden="true"></aside>
     <section class="workspace" aria-labelledby="heading">
       <header class="top">
-        <div>
-          <h1 id="heading" data-text="heading">Mod Setup</h1>
-          <p data-text="subtitle">Manage Vice City Trainer for VODKA.</p>
-        </div>
-        <div class="languages" role="group" aria-label="Language">
+        <h1 id="heading" data-text="heading">Vice City Trainer</h1>
+        <div class="languages" role="group" data-label="language" aria-label="Language">
           <button type="button" class="language" data-lang="en" aria-pressed="true" lang="en">EN</button>
           <button type="button" class="language" data-lang="fa" aria-pressed="false" lang="fa">فارسی</button>
         </div>
       </header>
       <div class="switch" role="group" data-label="actions" aria-label="Mod actions">
-        <button type="button" data-action="install" aria-pressed="true"><span class="symbol" aria-hidden="true">↓</span><span data-text="install">Install mod</span></button>
-        <button type="button" data-action="remove" aria-pressed="false"><span class="symbol" aria-hidden="true">−</span><span data-text="remove">Uninstall mod</span></button>
+        <button type="button" data-action="install" aria-pressed="true" data-text="installTab">Install or update</button>
+        <button type="button" data-action="remove" aria-pressed="false" data-text="remove">Uninstall</button>
       </div>
       <form id="setup">
         <label for="path" data-text="folder">VODKA folder</label>
         <div class="folder-row">
           <input id="path" dir="ltr" type="text" spellcheck="false" autocomplete="off" placeholder="C:\Games\VODKA" aria-describedby="state">
-          <button type="button" id="browse" class="secondary" data-text="browse">Browse</button>
+          <button type="button" id="browse" class="secondary" data-text="browse">Browse…</button>
         </div>
-        <div id="state" class="state" aria-live="polite"></div>
+        <div class="folder-state"><span id="state" class="state" aria-live="polite" aria-atomic="true"></span></div>
         <fieldset id="install-options">
           <legend data-text="method">Installation method</legend>
           <div class="options">
             <label class="choice">
               <input type="radio" name="mode" value="offline" checked>
-              <span class="choice-title" data-text="offline">Offline</span>
-              <span class="choice-info" data-text="offlineInfo">Use the bundled version.</span>
+              <span class="choice-title"><span data-text="offline">Offline</span><bdi id="build-number" class="version" dir="ltr" hidden></bdi></span>
+              <span class="choice-info" data-text="offlineInfo">Install the bundled version.</span>
             </label>
             <label class="choice">
               <input type="radio" name="mode" value="online">
               <span class="choice-title" data-text="online">Online</span>
-              <span class="choice-info" data-text="onlineInfo">Get the latest GitHub release.</span>
+              <span class="choice-info" data-text="onlineInfo">Download the latest release from GitHub.</span>
             </label>
           </div>
         </fieldset>
         <div id="remove-info" class="remove-info" hidden>
-          <strong data-text="remove">Uninstall mod</strong>
           <p data-text="removeInfo">Your saves, trainer settings and shared mod loader stay in place.</p>
           <label class="confirm"><input type="checkbox" id="confirm"><span data-text="confirm">I want to uninstall Vice City Trainer.</span></label>
         </div>
         <div class="bottom">
-          <button type="submit" id="submit" class="primary" data-text="install" disabled>Install mod</button>
-          <p id="result" class="result" role="status" aria-live="polite"></p>
+          <button type="submit" id="submit" class="primary" disabled>Install trainer</button>
+          <p id="result" class="result" role="status" aria-atomic="true"></p>
         </div>
       </form>
     </section>

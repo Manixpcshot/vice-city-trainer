@@ -2,18 +2,19 @@
 
 const translations = {
   en: {
-    heading: "Mod Setup", subtitle: "Manage Vice City Trainer for VODKA.",
-    actions: "Mod actions", install: "Install mod", remove: "Uninstall mod",
-    folder: "VODKA folder", browse: "Browse", method: "Installation method",
-    offline: "Offline", offlineInfo: "Use the bundled version.",
-    online: "Online", onlineInfo: "Get the latest GitHub release.",
+    heading: "Vice City Trainer", language: "Language", actions: "Mod actions",
+    installTab: "Install or update", install: "Install trainer", remove: "Uninstall",
+    reinstall: "Reinstall trainer", installLatest: "Install latest release", installBundled: "Install bundled version",
+    folder: "VODKA folder", browse: "Browse…", method: "Installation method",
+    offline: "Offline", offlineInfo: "Install the bundled version.",
+    online: "Online", onlineInfo: "Download the latest release from GitHub.",
     removeInfo: "Your saves, trainer settings and shared mod loader stay in place.",
     confirm: "I want to uninstall Vice City Trainer.", choose: "Choose the folder containing vodka.exe.",
-    installed: "Installed", missing: "Mod is not installed.", checking: "Checking folder…",
+    installed: "Installed", missing: "Trainer is not installed.", checking: "Checking folder…",
     workingOffline: "Installing the bundled version…",
     workingOnline: "Downloading and verifying the latest release…",
     workingRemove: "Uninstalling Vice City Trainer…",
-    done: "Installed version", removed: "Vice City Trainer was uninstalled.",
+    done: "Installed", launch: "Start VODKA and press F8 in the game.", removed: "Vice City Trainer was uninstalled.",
     legacy: "Installed · version unknown",
     errors: {
       folder: "Choose the folder containing vodka.exe.",
@@ -29,18 +30,19 @@ const translations = {
     },
   },
   fa: {
-    heading: "نصب مود", subtitle: "مدیریت ترینر وایس سیتی برای ودکا",
-    actions: "عملیات مود", install: "نصب مود", remove: "حذف مود",
-    folder: "پوشهٔ ودکا", browse: "انتخاب پوشه", method: "روش نصب",
-    offline: "آفلاین", offlineInfo: "نسخهٔ همراه اینستالر، بدون نیاز به اینترنت",
+    heading: "ترینر وایس‌سیتی", language: "زبان", actions: "عملیات ترینر",
+    installTab: "نصب یا به‌روزرسانی", install: "نصب ترینر", remove: "حذف ترینر",
+    reinstall: "نصب دوبارهٔ ترینر", installLatest: "نصب آخرین نسخه", installBundled: "نصب نسخهٔ همراه",
+    folder: "پوشهٔ ودکا", browse: "انتخاب پوشه…", method: "روش نصب",
+    offline: "آفلاین", offlineInfo: "نصب نسخهٔ همراه اینستالر",
     online: "آنلاین", onlineInfo: "دریافت آخرین نسخه از گیت‌هاب",
     removeInfo: "سیوها، تنظیمات ترینر و لودر مشترک مودها حفظ می‌شوند.",
     confirm: "می‌خواهم ترینر وایس سیتی را حذف کنم.", choose: "پوشهٔ حاوی vodka.exe را انتخاب کنید.",
-    installed: "نسخهٔ نصب‌شده", missing: "مود نصب نشده است.", checking: "در حال بررسی پوشه…",
+    installed: "نسخهٔ نصب‌شده", missing: "ترینر نصب نشده است.", checking: "در حال بررسی پوشه…",
     workingOffline: "در حال نصب نسخهٔ همراه اینستالر…",
     workingOnline: "در حال دانلود و بررسی آخرین نسخه…",
     workingRemove: "در حال حذف ترینر وایس سیتی…",
-    done: "نصب شد، نسخهٔ", removed: "ترینر وایس سیتی حذف شد.",
+    done: "نصب شد، نسخهٔ", launch: "ودکا را اجرا کنید و داخل بازی F8 را بزنید.", removed: "ترینر وایس‌سیتی حذف شد.",
     legacy: "مود نصب است، نسخه مشخص نیست.",
     errors: {
       folder: "پوشهٔ حاوی vodka.exe را انتخاب کنید.",
@@ -70,18 +72,43 @@ const buildNumber = document.querySelector("#build-number");
 const actionButtons = [...document.querySelectorAll(".switch button")];
 const languageButtons = [...document.querySelectorAll(".language")];
 
-function storedLanguage() {
-  try { return localStorage.getItem("setup.language"); } catch { return null; }
+function preference(key) {
+  try { return localStorage.getItem(`setup.${key}`); } catch { return null; }
 }
 
-let language = storedLanguage() === "fa" || (!storedLanguage() && navigator.language.startsWith("fa")) ? "fa" : "en";
+function remember(key, value) {
+  try {
+    if (value) localStorage.setItem(`setup.${key}`, value);
+    else localStorage.removeItem(`setup.${key}`);
+  } catch { /* Preferences are optional. */ }
+}
+
+const savedLanguage = preference("language");
+let language = savedLanguage === "fa" || (!savedLanguage && navigator.language.startsWith("fa")) ? "fa" : "en";
 let action = "install";
 let busy = false;
 let sequence = 0;
 let inspectTimer;
 let folder = null;
+let setupVersion;
 let folderMessage = { key: "choose" };
 let resultMessage = null;
+
+function selectedPath() {
+  const path = pathField.value.trim();
+  return path.length >= 2 && path.startsWith('"') && path.endsWith('"') ? path.slice(1, -1) : path;
+}
+
+function installOnline() {
+  return document.querySelector('input[name="mode"]:checked').value === "online";
+}
+
+function primaryAction(bundledVersion) {
+  if (action === "remove") return "remove";
+  if (!folder?.installed) return "install";
+  if (installOnline()) return "installLatest";
+  return folder.version === bundledVersion ? "reinstall" : "installBundled";
+}
 
 function show(element, message) {
   const copy = translations[language];
@@ -92,6 +119,7 @@ function show(element, message) {
     version.textContent = `v${message.version}`;
     element.append(" ", version);
   }
+  if (message?.next) element.append(`. ${copy[message.next]}`);
   element.dataset.tone = message?.error ? "error" : message?.tone ?? "";
   element.title = message?.detail ?? "";
 }
@@ -114,8 +142,12 @@ function render() {
   confirmRemoval.disabled = busy;
   submit.disabled = busy || !folder || (removing && (!folder.installed || !confirmRemoval.checked));
   submit.dataset.action = action;
-  submit.textContent = copy[action];
+  const bundledVersion = folder?.bundledVersion ?? setupVersion;
+  submit.textContent = copy[primaryAction(bundledVersion)];
+  buildNumber.hidden = !bundledVersion;
+  buildNumber.textContent = bundledVersion ? `v${bundledVersion}` : "";
   pathField.disabled = busy;
+  pathField.setAttribute("aria-invalid", String(Boolean(folderMessage?.error)));
   browse.disabled = busy || !invoke;
   show(state, folderMessage);
   show(result, resultMessage);
@@ -130,13 +162,15 @@ async function inspect(path, id) {
     const inspection = await invoke("inspect", { path });
     if (id !== sequence) return;
     folder = inspection;
+    remember("folder", path);
     folderMessage = inspection.installed
       ? { key: inspection.version ? "installed" : "legacy", version: inspection.version, tone: "success" }
-      : { key: "missing" };
+      : { key: "missing", tone: "info" };
   } catch (error) {
     if (id !== sequence) return;
     folder = null;
     folderMessage = errorMessage(error);
+    if (error?.code === "folder" && preference("folder") === path) remember("folder", null);
   }
   render();
 }
@@ -144,16 +178,16 @@ async function inspect(path, id) {
 function checkPath(delay) {
   clearTimeout(inspectTimer);
   const id = ++sequence;
-  const path = pathField.value.trim();
+  const path = selectedPath();
   folder = null;
-  folderMessage = path ? { key: "checking" } : { key: "choose" };
+  folderMessage = path ? { key: "checking", tone: "info" } : { key: "choose" };
   render();
   if (path && invoke) inspectTimer = setTimeout(() => inspect(path, id), delay);
 }
 
 languageButtons.forEach((button) => button.addEventListener("click", () => {
   language = button.dataset.lang;
-  try { localStorage.setItem("setup.language", language); } catch { /* optional preference */ }
+  remember("language", language);
   render();
 }));
 
@@ -171,8 +205,13 @@ pathField.addEventListener("input", () => {
   checkPath(250);
 });
 confirmRemoval.addEventListener("change", render);
+modeOptions.addEventListener("change", () => {
+  resultMessage = null;
+  render();
+});
 
 browse.addEventListener("click", async () => {
+  if (busy) return;
   busy = true;
   resultMessage = null;
   render();
@@ -194,11 +233,11 @@ browse.addEventListener("click", async () => {
 document.querySelector("#setup").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (submit.disabled) return;
-  const path = pathField.value.trim();
-  const online = document.querySelector('input[name="mode"]:checked').value === "online";
+  const path = selectedPath();
+  const online = installOnline();
   const removing = action === "remove";
   busy = true;
-  resultMessage = { key: removing ? "workingRemove" : online ? "workingOnline" : "workingOffline" };
+  resultMessage = { key: removing ? "workingRemove" : online ? "workingOnline" : "workingOffline", tone: "working" };
   render();
   try {
     if (removing) {
@@ -207,7 +246,7 @@ document.querySelector("#setup").addEventListener("submit", async (event) => {
       confirmRemoval.checked = false;
     } else {
       const version = await invoke("install_mod", { path, online });
-      resultMessage = { key: "done", version, tone: "success" };
+      resultMessage = { key: "done", version, next: "launch", tone: "success" };
     }
     await inspect(path, ++sequence);
   } catch (error) {
@@ -218,13 +257,14 @@ document.querySelector("#setup").addEventListener("submit", async (event) => {
   }
 });
 
-render();
 if (invoke) {
   invoke("setup_version").then((value) => {
-    buildNumber.textContent = `v${value}`;
-    buildNumber.hidden = false;
+    setupVersion = value;
+    render();
   }).catch((error) => {
     resultMessage = errorMessage(error);
     render();
   });
+  pathField.value = preference("folder") ?? "";
 }
+checkPath(0);

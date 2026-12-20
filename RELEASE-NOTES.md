@@ -1,3 +1,13 @@
+## 0.10.18
+
+- Redesigned the bilingual installer with clearer folder validation, the bundled version shown on the offline option, and action labels that reflect the selected method and installed version.
+- Setup reopens the last validated VODKA folder and accepts quoted paths copied from Windows Explorer.
+
+## ۰٫۱۰٫۱۸
+
+- در نصب‌کنندهٔ دوزبانه، وضعیت پوشه و شمارهٔ نسخهٔ همراه واضح‌تر است. عنوان دکمهٔ نصب با روش انتخاب‌شده و نسخهٔ نصب‌شده هماهنگ می‌شود.
+- نصب‌کننده آخرین پوشهٔ معتبر ودکا را به خاطر می‌سپارد و مسیرهای کپی‌شده با گیومه را هم می‌پذیرد.
+
 ## 0.10.17
 
 - Rust now renders the in-game F8 menu through ViceHook. It retains the English and Persian layouts, navigation hints, and armory artwork.
