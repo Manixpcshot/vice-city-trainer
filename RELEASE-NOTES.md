@@ -1,8 +1,8 @@
-## 0.10.16
+## 0.10.17
 
 - Rust now renders the in-game F8 menu through ViceHook. It retains the English and Persian layouts, navigation hints, and armory artwork.
 
-## ۰٫۱۰٫۱۶
+## ۰٫۱۰٫۱۷
 
 - رسم منوی F8 داخل بازی به Rust منتقل شد و از طریق ViceHook انجام می‌شود. چیدمان فارسی و انگلیسی، راهنمای کلیدها و تصاویر اسلحه‌خانه حفظ شده‌اند.
 

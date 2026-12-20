@@ -14,4 +14,4 @@ if ($result) { throw 'F8 menu compilation failed' }
 
 $nativeLibraries = ($diagnostics | Select-String '^note: native-static-libs: (.+)$').Matches.Groups[1].Value
 if (-not $nativeLibraries) { throw 'Rust linker dependencies were not reported' }
-"build\F8Menu.lib $nativeLibraries" | Set-Content -LiteralPath (Join-Path $build 'F8MenuLink.rsp') -Encoding ascii
+"build\F8Menu.lib $nativeLibraries" | Set-Content -LiteralPath (Join-Path $build 'F8MenuLink.txt') -Encoding ascii
