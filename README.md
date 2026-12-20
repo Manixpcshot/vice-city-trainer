@@ -33,9 +33,9 @@ Open **Cars** and choose **Register in Trainer Garage** while seated in a vehicl
 
 ## Build and publish
 
-Install Visual Studio Build Tools with **Desktop development with C++**, the stable Rust MSVC toolchain and PowerShell 7. From the repository root run `pwsh -File scripts/Build-Release.ps1`. Build output lands in `dist`. The build checks the pinned ViceHook distribution's SHA-256 and verifies the Microsoft signature on the WebView2 runtime.
+Install Visual Studio Build Tools with **Desktop development with C++**, the stable Rust MSVC toolchain and PowerShell 7. From the repository root run `pwsh -File scripts/Build-Release.ps1`. The Rust F8 renderer links into `VodkaTrainer.asi` and draws through the ViceHook adapter. Build output lands in `dist`. The build checks the pinned ViceHook distribution's SHA-256 and verifies the Microsoft signature on the WebView2 runtime.
 
-To release an update, bump `VERSION`, commit and push the source, then push a matching tag such as `v0.7.1`. GitHub Actions builds the EXE and payload, checks the embedded payload and publishes the three files on the release.
+To release an update, bump `VERSION`, commit and push the source, then push a matching tag. GitHub Actions builds and checks both installer EXEs, then publishes them with the payload ZIP and its checksum.
 
 ## Credits
 

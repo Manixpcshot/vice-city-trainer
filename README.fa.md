@@ -33,9 +33,9 @@
 
 ## ساخت و انتشار
 
-Visual Studio Build Tools با گزینهٔ **Desktop development with C++**، نسخهٔ پایدار Rust برای MSVC و PowerShell 7 لازم است. در پوشهٔ پروژه `pwsh -File scripts/Build-Release.ps1` را اجرا کن. فایل‌های قابل انتشار در `dist` ساخته می‌شوند. اسکریپت SHA-256 بستهٔ ViceHook و امضای مایکروسافت روی بستهٔ WebView2 را بررسی می‌کند.
+Visual Studio Build Tools با گزینهٔ **Desktop development with C++**، نسخهٔ پایدار Rust برای MSVC و PowerShell 7 لازم است. در پوشهٔ پروژه `pwsh -File scripts/Build-Release.ps1` را اجرا کن. بخش رسم منوی F8 با Rust ساخته می‌شود، به `VodkaTrainer.asi` لینک می‌شود و از طریق ViceHook روی بازی رسم می‌کند. فایل‌های قابل انتشار در `dist` ساخته می‌شوند. اسکریپت SHA-256 بستهٔ ViceHook و امضای مایکروسافت روی بستهٔ WebView2 را بررسی می‌کند.
 
-برای انتشار نسخهٔ تازه، `VERSION` را تغییر بده، سورس را پوش کن و یک تگ هم‌شماره مثل `v0.7.1` بفرست. GitHub Actions ستاپ، بستهٔ نصب و هش آن را می‌سازد و روی ریلیز قرار می‌دهد.
+برای انتشار نسخهٔ تازه، `VERSION` را تغییر بده، سورس را پوش کن و یک تگ هم‌شماره بفرست. GitHub Actions هر دو فایل نصب را می‌سازد و بررسی می‌کند، سپس آن‌ها را با بستهٔ ZIP و هش آن منتشر می‌کند.
 
 ## اعتبارها
 

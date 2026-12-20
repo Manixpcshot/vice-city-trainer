@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include "kerosene.h"
+#include "f8_menu.h"
 #include "trainer_locale.h"
 #include "story_saves.h"
 
@@ -1484,49 +1485,14 @@ std::string rowValue(Option option) {
     }
 }
 
-void armoryIcon(const weapons::CatalogWeapon& weapon, float x, float y, float w, float h, float scale) {
+int weaponTexture(const weapons::CatalogWeapon& weapon) {
     static std::map<uint32_t, int> textures;
     auto [texture, first] = textures.try_emplace(weapon.hash, -1);
     if (first) {
         const auto path = util::dataDir() + util::toWide(util::fmt("weapon-images\\%08X.png", weapon.hash));
         if (util::fileExists(path)) texture->second = createTexture(util::toUtf8(path).c_str());
     }
-    if (texture->second >= 0) {
-        drawImage(texture->second, x, y, w * scale, h, 1.f);
-        return;
-    }
-
-    // Original category silhouettes. Each bitmap is drawn in runs so it scales with the menu.
-    static constexpr const char* icons[][8] = {
-        {"             ", "  #########  ", "  ########## ", "  #####      ", "   ###       ", "  ###        ", "  ###        ", "             "},
-        {"             ", "       ####  ", "  ########## ", "  ######     ", "   ###       ", "  ###        ", "  ###        ", "             "},
-        {"             ", "    ###      ", "  ########## ", " #########   ", " ##   ###    ", "     ###     ", "     ##      ", "             "},
-        {"             ", "     ##      ", "   ######### ", "##########   ", "##  ## ##    ", "    ##  ##   ", "     #  ##   ", "             "},
-        {"             ", "        ###  ", "   ######### ", "##########   ", " ### ##      ", "             ", "             ", "             "},
-        {"             ", "     ##      ", "   ######### ", "############ ", " ## #####    ", "    ####     ", "    #  #     ", "             "},
-        {"             ", "             ", "   ######### ", "###########  ", " ### ###     ", "             ", "             ", "             "},
-        {"             ", "     ####    ", "      ##     ", "   ######### ", "###########  ", " ## #  #     ", "       #     ", "             "},
-        {"             ", "  ############", "  ########### ", "  ############", "     ##       ", "     ###      ", "             ", "             "},
-        {"             ", "       ##    ", "      ###    ", "    #####    ", "   #######   ", "   #######   ", "    #####    ", "             "},
-        {"             ", "         ### ", "       ##### ", "     ######  ", "   ######    ", "  #####      ", " ###         ", "             "},
-        {"             ", "     ###     ", "    #####    ", "    #####    ", "     ###     ", "     ###     ", "     ###     ", "             "}
-    };
-    const auto& icon = icons[std::clamp(weapon.category, 0, static_cast<int>(std::size(icons)) - 1)];
-    const float pixel = std::min(w / 15.f, h / 8.f);
-    const float left = x + (w - pixel * 14.f) * scale * 0.5f;
-    const float top = y + (h - pixel * 8.f) * 0.5f;
-    for (int row = 0; row < 8; ++row) {
-        const char* data = icon[row];
-        for (int col = 0; data[col];) {
-            if (data[col] != '#') { ++col; continue; }
-            const int start = col;
-            while (data[col] == '#') ++col;
-            const float dx = left + start * pixel * scale;
-            const float dy = top + row * pixel;
-            drawRect(dx, dy + pixel * 0.17f, (col - start) * pixel * scale, pixel, 0x784D9CFF);
-            drawRect(dx, dy, (col - start) * pixel * scale, pixel, row < 4 ? 0xFFE2F2FF : 0xF09CCEFF);
-        }
-    }
+    return texture->second;
 }
 
 const std::string& fittedMenuText(const char* localized, float width, float size) {
@@ -1538,158 +1504,73 @@ const std::string& fittedMenuText(const char* localized, float width, float size
     return cache.emplace(std::move(key), ui::fitOverlayText(localized, width, size)).first->second;
 }
 
+extern "C" void f8Rect(float x, float y, float w, float h, uint32_t color) noexcept {
+    drawRect(x, y, w, h, color);
+}
+
+extern "C" void f8Text(const char* label, float x, float y, float width, float size, uint32_t color, int32_t align) noexcept {
+    const auto& text = fittedMenuText(tr(label), width, size);
+    drawText(text.c_str(), x, y, size, color, align);
+}
+
+extern "C" void f8Image(int32_t texture, float x, float y, float w, float h) noexcept {
+    drawImage(texture, x, y, w, h, 1.f);
+}
+
+extern "C" const char* f8WeaponName(size_t index) noexcept {
+    return menu.armoryItems[index]->name.c_str();
+}
+
 void drawMenu(float scale) {
-    constexpr uint32_t panel = 0x101622FA, border = 0x394659FF;
-    constexpr uint32_t rail = 0x151E2CFF, tile = 0x1B2636FF, selected = 0x254557FF;
-    constexpr uint32_t accent = 0x75E3D0FF, white = 0xF5F8FCFF, muted = 0xB9C9D8FF;
-    constexpr uint32_t alert = 0xFFB4A8FF;
-    constexpr float originX = 0.035f, originY = 0.090f, width = 0.640f;
-    constexpr float inset = 0.016f, inner = width - 2 * inset;
-    constexpr float railWidth = 0.138f, gap = 0.012f, contentWidth = inner - railWidth - gap;
-    constexpr float listTop = 0.105f, rowPitch = 0.056f, rowHeight = 0.050f;
-    constexpr float tabPitch = 0.041f, tabHeight = 0.036f, footerHeight = 0.077f;
-    constexpr float armoryListTop = listTop + 0.052f;
-    constexpr float armoryPitch = 0.045f, armoryRowHeight = 0.040f;
-    constexpr float armoryBottom = armoryListTop + (armoryListRows - 1) * armoryPitch + armoryRowHeight;
-
+    static constexpr F8MenuHost host{f8Rect, f8Text, f8Image, f8WeaponName};
+    static constexpr auto tabs = [] {
+        std::array<const char*, pageCount> labels{};
+        for (size_t i = 0; i < labels.size(); ++i) labels[i] = pages[i].label;
+        return labels;
+    }();
+    constexpr size_t maxRows = std::max({std::size(playerRows), std::size(profileRows), std::size(carRows),
+                                         std::size(moneyRows), std::size(outfitRows), std::size(outfitOffRows),
+                                         std::size(fitnessRows), std::size(fixRows), std::size(storyRows),
+                                         std::size(aircraftRows)});
+    std::array<std::string, maxRows> values;
+    std::array<F8MenuRow, maxRows> rows{};
     const Page& page = visiblePage();
-    const bool armory = menu.page == armoryPage;
-    const bool rtl = menu.persian;
-    const bool subpage = menu.storyOpen || menu.aircraftOpen;
-    const float contentBottom = armory ? armoryBottom : listTop + (page.count - 1) * rowPitch + rowHeight;
-    const float footer = std::max(contentBottom, listTop + (pageCount - 1) * tabPitch + tabHeight) + 0.014f;
-    const auto xAt = [=](float x, float w = 0.f) { return rtl ? width - x - w : x; };
-    const auto rect = [=](float x, float y, float w, float h, uint32_t color) {
-        drawRect(originX + xAt(x, w) * scale, originY + y, w * scale, h, color);
-    };
-    const auto label = [=](const char* value, float x, float y, float maxWidth, float size,
-                           uint32_t color, int align = 0) {
-        const auto& fitted = fittedMenuText(tr(value), maxWidth, size);
-        const int alignment = align == 1 ? 1 : rtl ? 2 - align : align;
-        drawText(fitted.c_str(), originX + xAt(x) * scale, originY + y, size, color, alignment);
-    };
-    const float contentX = inset + railWidth + gap;
-
-    rect(-0.004f, 0.006f, width + 0.008f, footer + footerHeight, 0x050A12B8);
-    rect(0.f, 0.f, width, footer + footerHeight, border);
-    rect(0.001f, 0.001f, width - 0.002f, footer + footerHeight - 0.002f, panel);
-    rect(0.002f, 0.002f, width - 0.004f, 0.083f, rail);
-    rect(inset, 0.024f, 0.004f, 0.036f, accent);
-    label("Vice City Trainer", inset + 0.015f, subpage ? 0.013f : 0.024f, 0.485f, 0.029f, white);
-    if (subpage) label(page.label, inset + 0.015f, 0.048f, 0.485f, 0.016f, accent);
-    constexpr float keyWidth = 0.056f;
-    rect(width - inset - keyWidth, 0.025f, keyWidth, 0.032f, tile);
-    label("F8", width - inset - keyWidth / 2, 0.032f, keyWidth - 0.008f, 0.016f, white, 1);
-
-    rect(inset, listTop - 0.005f, railWidth, footer - listTop - 0.002f, rail);
-    for (int tab = 0; tab < pageCount; ++tab) {
-        const float y = listTop + tab * tabPitch;
-        const bool current = tab == menu.page;
-        if (current) {
-            rect(inset, y, railWidth, tabHeight, selected);
-            rect(inset, y, 0.004f, tabHeight, accent);
-        }
-        label(pages[tab].label, inset + 0.013f, y + 0.009f, railWidth - 0.024f, 0.016f,
-              current ? white : muted);
-    }
-
-    bool canAdjust = false;
-    if (armory) {
-        const int count = static_cast<int>(menu.armoryItems.size());
-        const int filter = menu.armoryCategories[menu.armoryFilter];
-        rect(contentX, listTop, contentWidth, 0.041f, tile);
-        label(rtl ? ">" : "<", contentX + 0.018f, listTop + 0.010f, 0.023f, 0.017f, accent, 1);
-        label(weapons::categoryTitle(filter), contentX + contentWidth / 2, listTop + 0.009f,
-              contentWidth - 0.092f, 0.019f, white, 1);
-        label(rtl ? "<" : ">", contentX + contentWidth - 0.018f, listTop + 0.010f, 0.023f, 0.017f, accent, 1);
-        constexpr float listWidth = 0.245f, previewWidth = contentWidth - listWidth - gap;
-        const float previewX = contentX + listWidth + gap;
-        if (!count) {
-            rect(contentX, armoryListTop, contentWidth, armoryBottom - armoryListTop, rail);
-            label(menu.supported ? "No weapons available" : "Waiting for a supported game session",
-                  contentX + contentWidth / 2, armoryListTop + 0.115f, contentWidth - 0.026f, 0.018f, muted, 1);
-        } else {
-            const int start = std::clamp(menu.armorySelected - armoryListRows / 2, 0, std::max(0, count - armoryListRows));
-            for (int index = start; index < std::min(count, start + armoryListRows); ++index) {
-                const float y = armoryListTop + (index - start) * armoryPitch;
-                const bool active = index == menu.armorySelected;
-                rect(contentX, y, listWidth, armoryRowHeight, active ? selected : tile);
-                if (active) rect(contentX, y, 0.004f, armoryRowHeight, accent);
-                label(menu.armoryItems[index]->name.c_str(), contentX + 0.014f, y + 0.009f,
-                      listWidth - 0.028f, 0.018f, active ? white : muted);
-            }
-            const auto& weapon = *menu.armoryItems[menu.armorySelected];
-            const float center = previewX + previewWidth / 2;
-            const float y = armoryListTop;
-            rect(previewX, y, previewWidth, armoryBottom - y, rail);
-            rect(previewX + 0.007f, y + 0.008f, previewWidth - 0.014f, 0.111f, tile);
-            const float iconWidth = previewWidth - 0.032f;
-            armoryIcon(weapon, originX + xAt(previewX + 0.016f, iconWidth) * scale,
-                       originY + y + 0.019f, iconWidth, 0.089f, scale);
-            label(weapon.name.c_str(), center, y + 0.131f, previewWidth - 0.020f, 0.017f, white, 1);
-            label(weapons::categoryTitle(weapon.category), center, y + 0.157f, previewWidth - 0.020f, 0.014f, muted, 1);
-            rect(previewX + 0.008f, y + 0.187f, previewWidth - 0.016f, 0.032f, selected);
-            label("Enter to add weapon", center, y + 0.195f, previewWidth - 0.024f, 0.014f, accent, 1);
-            label(util::fmt("%d / %d", menu.armorySelected + 1, count).c_str(), center,
-                  y + 0.230f, previewWidth - 0.020f, 0.013f, muted, 1);
+    const bool isArmory = menu.page == armoryPage;
+    F8Armory armory{};
+    if (isArmory) {
+        armory.filter = weapons::categoryTitle(menu.armoryCategories[menu.armoryFilter]);
+        armory.count = menu.armoryItems.size();
+        armory.texture = -1;
+        if (armory.count) {
+            armory.selected = std::min(static_cast<size_t>(menu.armorySelected), armory.count - 1);
+            const auto& weapon = *menu.armoryItems[armory.selected];
+            armory.weaponCategory = weapons::categoryTitle(weapon.category);
+            armory.category = weapon.category;
+            armory.texture = weaponTexture(weapon);
         }
     } else {
         const auto& saves = storySaves::entries();
-        for (int index = 0; index < page.count; ++index) {
-            const Row& row = page.rows[index];
-            const float y = listTop + rowPitch * index;
-            const bool active = index == menu.selected;
-            rect(contentX, y, contentWidth, rowHeight, active ? selected : tile);
-            if (active) rect(contentX, y, 0.004f, rowHeight, accent);
-            const auto value = rowValue(row.id);
-            const bool toggle = value == "ON" || value == "OFF" || value == "LOCKED";
-            const bool enabled = value == "ON" || value == "LOCKED";
-            const bool showValue = value != "ENTER" || active;
-            if (active) {
-                canAdjust = row.id == Option::WantedLock ||
-                            (!toggle && value != "ENTER" && value != "--" && row.id != Option::RegisterCar);
-            }
-            constexpr float badgeWidth = 0.138f, padding = 0.014f;
-            const float textWidth = contentWidth - 2 * padding - (showValue ? badgeWidth + gap : 0.f);
-            label(row.title, contentX + padding, y + 0.004f, textWidth, 0.019f, white);
+        for (int i = 0; i < page.count; ++i) {
+            const Row& row = page.rows[i];
             const auto* detail = row.id == Option::StoryQueue && !saves.empty() && !saves[menu.storySave].title.empty()
                 ? saves[menu.storySave].title.c_str() : row.detail;
-            label(detail, contentX + padding, y + 0.027f, textWidth, 0.014f, muted);
-
-            if (showValue) {
-                const float badgeX = contentX + contentWidth - padding - badgeWidth;
-                const uint32_t valueColor = enabled ? accent : white;
-                rect(badgeX, y + 0.010f, badgeWidth, 0.030f, enabled ? 0x153F40FF : panel);
-                if (toggle) {
-                    rect(badgeX + 0.009f, y + 0.012f, 0.033f, 0.026f, enabled ? 0x34716AFF : border);
-                    const float thumbX = enabled ? 0.027f : 0.013f;
-                    rect(badgeX + thumbX, y + 0.017f, 0.011f, 0.016f, enabled ? accent : muted);
-                }
-                const float left = toggle ? 0.048f : 0.006f;
-                label(value.c_str(), badgeX + (left + badgeWidth - 0.006f) / 2, y + 0.017f,
-                      badgeWidth - left - 0.006f, 0.014f, valueColor, 1);
-            }
+            auto& value = values[i];
+            value = rowValue(row.id);
+            const bool adjustable = row.id == Option::WantedLock ||
+                (value != "ON" && value != "OFF" && value != "LOCKED" && value != "ENTER" &&
+                 value != "--" && row.id != Option::RegisterCar);
+            rows[i] = {row.title, detail, value.c_str(), static_cast<uint8_t>(adjustable)};
         }
     }
-
-    rect(0.002f, footer, width - 0.004f, footerHeight - 0.002f, rail);
-    rect(inset, footer, inner, 0.001f, border);
-    label("Tab  Category", inset, footer + 0.009f, 0.123f, 0.014f, white);
-    label("↑ ↓  Select", inset + 0.127f, footer + 0.009f, 0.123f, 0.014f, white);
-    if (armory || canAdjust) {
-        label(armory ? "← →  Filter" : "← →  Adjust", inset + 0.254f, footer + 0.009f, 0.123f, 0.014f, white);
-    }
-    label(armory ? "Enter  Add" : "Enter  Apply", inset + (armory || canAdjust ? 0.381f : 0.254f),
-          footer + 0.009f, 0.123f, 0.014f, white);
-    label(subpage ? "Esc  Back" : "Esc  Close", width - inset, footer + 0.009f, 0.100f, 0.014f, white, 2);
     const char* status = !menu.supported ? "Waiting for a supported game session" :
                          menu.busy ? "Working..." :
                          GetTickCount64() < menu.statusUntil ? menu.status.c_str() : nullptr;
-    if (status) {
-        rect(inset, footer + 0.047f, 0.004f, 0.019f, menu.supported ? accent : alert);
-        label(status, inset + 0.011f, footer + 0.047f, inner - 0.170f, 0.014f, menu.supported ? accent : alert);
-    }
-    label("L  فارسی / English", width - inset, footer + 0.047f, 0.148f, 0.014f, muted, 2);
+    const F8MenuFrame frame{
+        tabs.data(), tabs.size(), rows.data(), static_cast<size_t>(page.count), isArmory ? &armory : nullptr,
+        menu.storyOpen || menu.aircraftOpen ? page.label : nullptr, status, static_cast<size_t>(menu.page),
+        static_cast<size_t>(menu.selected), scale, static_cast<uint8_t>(menu.persian), static_cast<uint8_t>(menu.supported)
+    };
+    vice_f8_draw(&frame, &host);
 }
 
 void updateReadiness(ULONGLONG& nextCheck) {
@@ -1707,8 +1588,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.15: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.15: F8");
+    util::log("Vodka Trainer 0.10.16: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.16: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
