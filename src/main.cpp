@@ -1539,159 +1539,157 @@ const std::string& fittedMenuText(const char* localized, float width, float size
 }
 
 void drawMenu(float scale) {
-    constexpr uint32_t panel = 0x130F1FF9, border = 0x4C3A5FFF;
-    constexpr uint32_t tile = 0x21192FFF, selected = 0x39263FFF;
-    constexpr uint32_t pink = 0xFF86BAFF, cyan = 0x83E8D8FF;
-    constexpr uint32_t white = 0xFFF2F7FF, muted = 0xC4B5CBFF;
-    constexpr float originX = 0.035f, originY = 0.090f, width = 0.557f;
+    constexpr uint32_t panel = 0x101622FA, border = 0x394659FF;
+    constexpr uint32_t rail = 0x151E2CFF, tile = 0x1B2636FF, selected = 0x254557FF;
+    constexpr uint32_t accent = 0x75E3D0FF, white = 0xF5F8FCFF, muted = 0xB9C9D8FF;
+    constexpr uint32_t alert = 0xFFB4A8FF;
+    constexpr float originX = 0.035f, originY = 0.090f, width = 0.640f;
     constexpr float inset = 0.016f, inner = width - 2 * inset;
-    constexpr float listTop = 0.205f, rowPitch = 0.060f, rowHeight = 0.053f;
-    constexpr float footerHeight = 0.065f;
+    constexpr float railWidth = 0.138f, gap = 0.012f, contentWidth = inner - railWidth - gap;
+    constexpr float listTop = 0.105f, rowPitch = 0.056f, rowHeight = 0.050f;
+    constexpr float tabPitch = 0.041f, tabHeight = 0.036f, footerHeight = 0.077f;
+    constexpr float armoryListTop = listTop + 0.052f;
+    constexpr float armoryPitch = 0.045f, armoryRowHeight = 0.040f;
+    constexpr float armoryBottom = armoryListTop + (armoryListRows - 1) * armoryPitch + armoryRowHeight;
 
     const Page& page = visiblePage();
     const bool armory = menu.page == armoryPage;
     const bool rtl = menu.persian;
     const bool subpage = menu.storyOpen || menu.aircraftOpen;
-    const int startAlign = rtl ? 2 : 0;
-    const float footer = armory ? 0.533f : listTop + rowPitch * page.count + 0.004f;
+    const float contentBottom = armory ? armoryBottom : listTop + (page.count - 1) * rowPitch + rowHeight;
+    const float footer = std::max(contentBottom, listTop + (pageCount - 1) * tabPitch + tabHeight) + 0.014f;
+    const auto xAt = [=](float x, float w = 0.f) { return rtl ? width - x - w : x; };
     const auto rect = [=](float x, float y, float w, float h, uint32_t color) {
-        drawRect(originX + x * scale, originY + y, w * scale, h, color);
+        drawRect(originX + xAt(x, w) * scale, originY + y, w * scale, h, color);
     };
-    const auto label = [=](const char* value, float x, float y, float size,
+    const auto label = [=](const char* value, float x, float y, float maxWidth, float size,
                            uint32_t color, int align = 0) {
-        drawText(tr(value), originX + x * scale, originY + y, size, color, align);
-    };
-    const auto fitLabel = [=](const char* value, float x, float y, float maxWidth, float size,
-                              uint32_t color, int align = 0) {
         const auto& fitted = fittedMenuText(tr(value), maxWidth, size);
-        drawText(fitted.c_str(), originX + x * scale, originY + y, size, color, align);
+        const int alignment = align == 1 ? 1 : rtl ? 2 - align : align;
+        drawText(fitted.c_str(), originX + xAt(x) * scale, originY + y, size, color, alignment);
     };
+    const float contentX = inset + railWidth + gap;
 
-    rect(-0.004f, 0.005f, width + 0.014f, footer + footerHeight + 0.004f, 0x08060FC0);
+    rect(-0.004f, 0.006f, width + 0.008f, footer + footerHeight, 0x050A12B8);
     rect(0.f, 0.f, width, footer + footerHeight, border);
     rect(0.001f, 0.001f, width - 0.002f, footer + footerHeight - 0.002f, panel);
+    rect(0.002f, 0.002f, width - 0.004f, 0.083f, rail);
+    rect(inset, 0.024f, 0.004f, 0.036f, accent);
+    label("Vice City Trainer", inset + 0.015f, subpage ? 0.013f : 0.024f, 0.485f, 0.029f, white);
+    if (subpage) label(page.label, inset + 0.015f, 0.048f, 0.485f, 0.016f, accent);
+    constexpr float keyWidth = 0.056f;
+    rect(width - inset - keyWidth, 0.025f, keyWidth, 0.032f, tile);
+    label("F8", width - inset - keyWidth / 2, 0.032f, keyWidth - 0.008f, 0.016f, white, 1);
 
-    constexpr uint32_t headerTones[] = {
-        0x562742FF, 0x4D2442FF, 0x422143FF, 0x3A2245FF,
-        0x302343FF, 0x282640FF, 0x232B3EFF, 0x20323FFF
-    };
-    constexpr float band = (width - 0.004f) / std::size(headerTones);
-    for (size_t i = 0; i < std::size(headerTones); ++i) {
-        const size_t tone = rtl ? std::size(headerTones) - 1 - i : i;
-        rect(0.002f + i * band, 0.003f, band, 0.080f, headerTones[tone]);
-    }
-    rect(0.002f, 0.003f, width - 0.004f, 0.002f, pink);
-    rect(inset, 0.083f, inner, 0.001f, border);
-
-    const float titleX = rtl ? width - 0.027f : 0.027f;
-    fitLabel("Vice City Trainer", titleX, subpage ? 0.012f : 0.026f, 0.423f, 0.031f, white, startAlign);
-    if (subpage) fitLabel(page.label, titleX, 0.053f, 0.423f, 0.015f, cyan, startAlign);
-    const float keyX = rtl ? inset + 0.007f : width - inset - 0.061f;
-    rect(keyX, 0.024f, 0.054f, 0.034f, 0x8B6B89FF);
-    rect(keyX + 0.002f, 0.026f, 0.050f, 0.030f, 0x251A31FF);
-    label("F8", keyX + 0.027f, 0.032f, 0.016f, white, 1);
-
+    rect(inset, listTop - 0.005f, railWidth, footer - listTop - 0.002f, rail);
     for (int tab = 0; tab < pageCount; ++tab) {
-        constexpr int perRow = 4;
-        constexpr float gap = 0.007f;
-        constexpr float tabWidth = (inner - (perRow - 1) * gap) / perRow;
-        const int col = rtl ? perRow - 1 - tab % perRow : tab % perRow;
-        const float x = inset + (tabWidth + gap) * col;
-        const float y = 0.095f + (tab / perRow) * 0.045f;
+        const float y = listTop + tab * tabPitch;
         const bool current = tab == menu.page;
-        rect(x, y, tabWidth, 0.038f, current ? 0xA75B83FF : 0x3B2E4CFF);
-        rect(x + 0.002f, y + 0.002f, tabWidth - 0.004f, 0.034f, current ? 0x4D2944FF : 0x241C34FF);
-        if (current) rect(x + 0.012f, y + 0.034f, tabWidth - 0.024f, 0.003f, pink);
-        fitLabel(pages[tab].label, x + tabWidth * 0.5f, y + 0.008f, tabWidth - 0.014f, 0.016f, current ? white : muted, 1);
+        if (current) {
+            rect(inset, y, railWidth, tabHeight, selected);
+            rect(inset, y, 0.004f, tabHeight, accent);
+        }
+        label(pages[tab].label, inset + 0.013f, y + 0.009f, railWidth - 0.024f, 0.016f,
+              current ? white : muted);
     }
 
+    bool canAdjust = false;
     if (armory) {
         const int count = static_cast<int>(menu.armoryItems.size());
         const int filter = menu.armoryCategories[menu.armoryFilter];
-        rect(inset, listTop, inner, 0.039f, 0x322641FF);
-        label("<", inset + 0.016f, listTop + 0.009f, 0.017f, cyan, 1);
-        label(weapons::categoryTitle(filter), width * 0.5f, listTop + 0.008f, 0.020f, white, 1);
-        label(">", width - inset - 0.016f, listTop + 0.009f, 0.017f, cyan, 1);
-        constexpr float listW = 0.298f, previewW = 0.217f, gap = inner - listW - previewW;
-        const float listX = rtl ? inset + previewW + gap : inset;
-        const float previewX = rtl ? inset : inset + listW + gap;
+        rect(contentX, listTop, contentWidth, 0.041f, tile);
+        label(rtl ? ">" : "<", contentX + 0.018f, listTop + 0.010f, 0.023f, 0.017f, accent, 1);
+        label(weapons::categoryTitle(filter), contentX + contentWidth / 2, listTop + 0.009f,
+              contentWidth - 0.092f, 0.019f, white, 1);
+        label(rtl ? "<" : ">", contentX + contentWidth - 0.018f, listTop + 0.010f, 0.023f, 0.017f, accent, 1);
+        constexpr float listWidth = 0.245f, previewWidth = contentWidth - listWidth - gap;
+        const float previewX = contentX + listWidth + gap;
         if (!count) {
+            rect(contentX, armoryListTop, contentWidth, armoryBottom - armoryListTop, rail);
             label(menu.supported ? "No weapons available" : "Waiting for a supported game session",
-                  width * 0.5f, 0.339f, 0.019f, muted, 1);
+                  contentX + contentWidth / 2, armoryListTop + 0.115f, contentWidth - 0.026f, 0.018f, muted, 1);
         } else {
             const int start = std::clamp(menu.armorySelected - armoryListRows / 2, 0, std::max(0, count - armoryListRows));
             for (int index = start; index < std::min(count, start + armoryListRows); ++index) {
-                const auto& weapon = *menu.armoryItems[index];
-                const float y = 0.255f + (index - start) * 0.044f;
+                const float y = armoryListTop + (index - start) * armoryPitch;
                 const bool active = index == menu.armorySelected;
-                rect(listX, y, listW, 0.039f, active ? selected : tile);
-                if (active) rect(rtl ? listX + listW - 0.004f : listX, y, 0.004f, 0.039f, pink);
-                const float weaponX = rtl ? listX + listW - 0.014f : listX + 0.014f;
-                fitLabel(weapon.name.c_str(), weaponX, y + 0.008f, listW - 0.028f, 0.018f, white, startAlign);
+                rect(contentX, y, listWidth, armoryRowHeight, active ? selected : tile);
+                if (active) rect(contentX, y, 0.004f, armoryRowHeight, accent);
+                label(menu.armoryItems[index]->name.c_str(), contentX + 0.014f, y + 0.009f,
+                      listWidth - 0.028f, 0.018f, active ? white : muted);
             }
             const auto& weapon = *menu.armoryItems[menu.armorySelected];
-            rect(previewX, 0.255f, previewW, 0.259f, border);
-            rect(previewX + 0.002f, 0.257f, previewW - 0.004f, 0.255f, 0x211831FF);
-            rect(previewX + 0.008f, 0.264f, previewW - 0.016f, 0.119f, 0x3A254AFF);
-            armoryIcon(weapon, originX + (previewX + 0.017f) * scale, originY + 0.272f,
-                       previewW - 0.034f, 0.100f, scale);
-            const float center = previewX + previewW * 0.5f;
-            fitLabel(weapon.name.c_str(), center, 0.393f, previewW - 0.017f, 0.017f, white, 1);
-            fitLabel(weapons::categoryTitle(weapon.category), center, 0.421f, previewW - 0.017f, 0.014f, muted, 1);
-            rect(previewX + 0.010f, 0.451f, previewW - 0.020f, 0.035f, 0x4F3059FF);
-            fitLabel("Enter to add weapon", center, 0.459f, previewW - 0.026f, 0.015f, cyan, 1);
-            label(util::fmt("%d / %d", menu.armorySelected + 1, count).c_str(), center, 0.491f, 0.012f, muted, 1);
+            const float center = previewX + previewWidth / 2;
+            const float y = armoryListTop;
+            rect(previewX, y, previewWidth, armoryBottom - y, rail);
+            rect(previewX + 0.007f, y + 0.008f, previewWidth - 0.014f, 0.111f, tile);
+            const float iconWidth = previewWidth - 0.032f;
+            armoryIcon(weapon, originX + xAt(previewX + 0.016f, iconWidth) * scale,
+                       originY + y + 0.019f, iconWidth, 0.089f, scale);
+            label(weapon.name.c_str(), center, y + 0.131f, previewWidth - 0.020f, 0.017f, white, 1);
+            label(weapons::categoryTitle(weapon.category), center, y + 0.157f, previewWidth - 0.020f, 0.014f, muted, 1);
+            rect(previewX + 0.008f, y + 0.187f, previewWidth - 0.016f, 0.032f, selected);
+            label("Enter to add weapon", center, y + 0.195f, previewWidth - 0.024f, 0.014f, accent, 1);
+            label(util::fmt("%d / %d", menu.armorySelected + 1, count).c_str(), center,
+                  y + 0.230f, previewWidth - 0.020f, 0.013f, muted, 1);
         }
-    } else for (int index = 0; index < page.count; ++index) {
-        const Row& row = page.rows[index];
-        const float y = listTop + rowPitch * index;
-        const bool active = index == menu.selected;
-        if (active) rect(inset - 0.001f, y - 0.001f, inner + 0.002f, rowHeight + 0.002f, 0x925477FF);
-        rect(inset, y, inner, rowHeight, active ? selected : tile);
-        if (active) rect(rtl ? width - inset - 0.004f : inset, y, 0.004f, rowHeight, pink);
-        const float textX = rtl ? width - 0.029f : 0.029f;
-        constexpr float textWidth = 0.333f;
-        fitLabel(row.title, textX, y + 0.004f, textWidth, 0.021f, white, startAlign);
+    } else {
         const auto& saves = storySaves::entries();
-        const auto* detail = row.id == Option::StoryQueue && !saves.empty() && !saves[menu.storySave].title.empty()
-            ? saves[menu.storySave].title.c_str() : row.detail;
-        fitLabel(detail, textX, y + 0.030f, textWidth, 0.014f, muted, startAlign);
+        for (int index = 0; index < page.count; ++index) {
+            const Row& row = page.rows[index];
+            const float y = listTop + rowPitch * index;
+            const bool active = index == menu.selected;
+            rect(contentX, y, contentWidth, rowHeight, active ? selected : tile);
+            if (active) rect(contentX, y, 0.004f, rowHeight, accent);
+            const auto value = rowValue(row.id);
+            const bool toggle = value == "ON" || value == "OFF" || value == "LOCKED";
+            const bool enabled = value == "ON" || value == "LOCKED";
+            const bool showValue = value != "ENTER" || active;
+            if (active) {
+                canAdjust = row.id == Option::WantedLock ||
+                            (!toggle && value != "ENTER" && value != "--" && row.id != Option::RegisterCar);
+            }
+            constexpr float badgeWidth = 0.138f, padding = 0.014f;
+            const float textWidth = contentWidth - 2 * padding - (showValue ? badgeWidth + gap : 0.f);
+            label(row.title, contentX + padding, y + 0.004f, textWidth, 0.019f, white);
+            const auto* detail = row.id == Option::StoryQueue && !saves.empty() && !saves[menu.storySave].title.empty()
+                ? saves[menu.storySave].title.c_str() : row.detail;
+            label(detail, contentX + padding, y + 0.027f, textWidth, 0.014f, muted);
 
-        const auto value = rowValue(row.id);
-        const bool on = value == "ON";
-        const bool action = value == "ENTER";
-        if (!action || active) {
-            constexpr float badgeWidth = 0.140f;
-            const float valueX = rtl ? 0.029f : width - 0.029f - badgeWidth;
-            rect(valueX, y + 0.011f, badgeWidth, 0.031f, on ? 0x26554FFF : active ? 0x80506FFF : border);
-            rect(valueX + 0.002f, y + 0.013f, badgeWidth - 0.004f, 0.027f,
-                 on ? 0x183630FF : active ? 0x472C46FF : 0x292039FF);
-            fitLabel(value.c_str(), valueX + badgeWidth * 0.5f, y + 0.018f, badgeWidth - 0.014f, 0.014f,
-                     on ? cyan : active ? white : muted, 1);
+            if (showValue) {
+                const float badgeX = contentX + contentWidth - padding - badgeWidth;
+                const uint32_t valueColor = enabled ? accent : white;
+                rect(badgeX, y + 0.010f, badgeWidth, 0.030f, enabled ? 0x153F40FF : panel);
+                if (toggle) {
+                    rect(badgeX + 0.009f, y + 0.012f, 0.033f, 0.026f, enabled ? 0x34716AFF : border);
+                    const float thumbX = enabled ? 0.027f : 0.013f;
+                    rect(badgeX + thumbX, y + 0.017f, 0.011f, 0.016f, enabled ? accent : muted);
+                }
+                const float left = toggle ? 0.048f : 0.006f;
+                label(value.c_str(), badgeX + (left + badgeWidth - 0.006f) / 2, y + 0.017f,
+                      badgeWidth - left - 0.006f, 0.014f, valueColor, 1);
+            }
         }
     }
 
-    rect(0.002f, footer, width - 0.004f, footerHeight - 0.002f, 0x1C152AFF);
+    rect(0.002f, footer, width - 0.004f, footerHeight - 0.002f, rail);
     rect(inset, footer, inner, 0.001f, border);
-    const char* hint = "TAB  Category     UP / DOWN  Select     ENTER  Apply     ESC  Close";
-    if (armory) hint = "TAB Menu    LEFT / RIGHT Filter    UP / DOWN Select";
-    else {
-        if (menu.page == 1 || menu.page == 5 || page.rows[menu.selected].id == Option::SpawnCar)
-            hint = "TAB  Category     LEFT / RIGHT  Adjust     ENTER  Apply";
-        if (menu.storyOpen || menu.aircraftOpen) hint = "LEFT / RIGHT  Choose     ENTER  Apply     ESC  Back";
-        if (page.rows[menu.selected].id == Option::BuckMe) hint = "LEFT / RIGHT  Checking limit     ENTER  Fill     TAB  Category";
+    label("Tab  Category", inset, footer + 0.009f, 0.123f, 0.014f, white);
+    label("↑ ↓  Select", inset + 0.127f, footer + 0.009f, 0.123f, 0.014f, white);
+    if (armory || canAdjust) {
+        label(armory ? "← →  Filter" : "← →  Adjust", inset + 0.254f, footer + 0.009f, 0.123f, 0.014f, white);
     }
-    const float statusX = rtl ? width - 0.022f : 0.022f;
-    const float languageX = rtl ? 0.022f : width - 0.022f;
-    fitLabel(hint, statusX, footer + 0.008f, width - 0.044f, 0.013f, muted, startAlign);
-    fitLabel("L  فارسی / English", languageX, footer + 0.032f, 0.143f, 0.013f, muted, rtl ? 0 : 2);
+    label(armory ? "Enter  Add" : "Enter  Apply", inset + (armory || canAdjust ? 0.381f : 0.254f),
+          footer + 0.009f, 0.123f, 0.014f, white);
+    label(subpage ? "Esc  Back" : "Esc  Close", width - inset, footer + 0.009f, 0.100f, 0.014f, white, 2);
     const char* status = !menu.supported ? "Waiting for a supported game session" :
                          menu.busy ? "Working..." :
                          GetTickCount64() < menu.statusUntil ? menu.status.c_str() : nullptr;
     if (status) {
-        fitLabel(status, statusX, footer + 0.032f, width - 0.203f, 0.014f,
-                 menu.supported ? cyan : pink, startAlign);
+        rect(inset, footer + 0.047f, 0.004f, 0.019f, menu.supported ? accent : alert);
+        label(status, inset + 0.011f, footer + 0.047f, inner - 0.170f, 0.014f, menu.supported ? accent : alert);
     }
+    label("L  فارسی / English", width - inset, footer + 0.047f, 0.148f, 0.014f, muted, 2);
 }
 
 void updateReadiness(ULONGLONG& nextCheck) {
@@ -1709,8 +1707,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.14: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.14: F8");
+    util::log("Vodka Trainer 0.10.15: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.15: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {

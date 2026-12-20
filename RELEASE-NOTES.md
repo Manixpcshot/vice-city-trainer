@@ -1,3 +1,11 @@
+## 0.10.15
+
+- The F8 menu has side navigation, clearer toggle states and contextual keyboard hints. Persian mirrors the menu and armory layout.
+
+## ۰٫۱۰٫۱۵
+
+- منوی F8 بخش‌ها را در ستون کناری نشان می‌دهد. وضعیت روشن، خاموش و قفل واضح‌تر است و راهنمای کلیدها با گزینهٔ انتخاب‌شده هماهنگ می‌شود. در حالت فارسی چیدمان منو و اسلحه‌خانه قرینه است.
+
 ## 0.10.14
 
 - Lock Wanted at zero clears Heat and makes police ignore the controlled character. Unlock or Restore Game releases police ignore. Applying zero stars also requests a one-time Heat clear.
