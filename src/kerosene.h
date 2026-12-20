@@ -170,7 +170,7 @@ const char* text(Result r);
 bool supported(std::string* why = nullptr);
 Result readBucket(Bucket bucket, int64_t* quantity, int* stacks = nullptr);  // the first stack's quantity (BuckMe = the first Bank stack) and how many stacks there are
 Result balances(int64_t out[4]);  // the game's own getters: cash, bank, stash, total (for diagnosis)
-Result fillChecking(int64_t limit, int64_t* before, int64_t* after);
+Result fillChecking(int64_t limit, int64_t* before, int64_t* after); // credit Checking up to the total BuckMe limit
 Result read(int64_t* cash);                                              // the game's own cash getter
 // Wallet: capped at kWalletCap (a larger amount is cut to it). Bank (BuckMe): the game's whole bank balance, up to kBuckMeCap; Set lowers other bank stacks (savings) if needed.
 // Stash: the item's own quantity.

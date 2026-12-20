@@ -256,6 +256,15 @@ bool guardedWrite64(uint64_t address, int64_t value) {
     }
 }
 
+bool guardedReplace64(uint64_t address, int64_t expected, int64_t value, bool* replaced) {
+    __try {
+        *replaced = InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(address), value, expected) == expected;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 // The inventory of any ped, from its reference: the game's entity for it, that entity's handle, the inventory filed under it.
 bool guardedPurse(const Ped& who, Purse* out) {
     *out = Purse{};
@@ -453,29 +462,43 @@ Result fillChecking(int64_t limit, int64_t* before, int64_t* after) {
     const int walked = guardedCollect(ped, kBucketHash[int(Bucket::Bank)], &scan);
     if (walked == 3) return faulted("the checking inventory walk");
     if (walked != 0) return Result::NotReady;
+    int64_t bank = 0;
+    if (!guardedBalance(kBankRva, &bank)) return faulted("the bank balance getter");
+    if (bank < 0) return Result::Invalid;
+    if (before) *before = bank;
+    if (after) *after = bank;
+    if (bank >= limit) return Result::AtLimit;
     if (!scan.count) return Result::NoCashItem;
 
-    // Checking is the first bank item. The other bank items are savings.
+    // Credit Checking only, using the headroom in the game's total bank balance.
     uint64_t def = 0;
     uint32_t type = 0;
-    int64_t balance = 0;
+    int64_t checking = 0;
     const uint64_t address = scan.items[0] + kQtyOff;
-    if (!peek(scan.items[0] + kDefOff, &def, sizeof(def)) || !def ||
+    if (address % alignof(int64_t) != 0 || !peek(scan.items[0] + kDefOff, &def, sizeof(def)) || !def ||
         !peek(def + kDefHashOff, &type, sizeof(type)) || type != kMoneyItem ||
-        !peek(address, &balance, sizeof(balance)) || balance < 0 || balance > 1000000000000LL) {
+        !peek(address, &checking, sizeof(checking)) || checking < 0 || checking > bank) {
         return Result::Invalid;
     }
-    if (before) *before = balance;
-    if (after) *after = balance;
-    if (balance >= limit) return Result::AtLimit;
-    if (!writable(address, sizeof(balance)) || !guardedWrite64(address, limit)) {
+    const int64_t target = checking + (limit - bank);
+    bool replaced = false;
+    if (!writable(address, sizeof(checking)) || !guardedReplace64(address, checking, target, &replaced)) {
         return faulted("the checking balance write");
     }
+    if (!replaced) return Result::NotReady;
+
     int64_t actual = 0;
-    if (!peek(address, &actual, sizeof(actual)) || actual != limit) return Result::Unconfirmed;
+    if (!guardedBalance(kBankRva, &actual) || actual != limit) {
+        // Restore only the value we wrote, so a concurrent transaction is never overwritten.
+        if (!guardedReplace64(address, target, checking, &replaced) || !replaced) {
+            return faulted("the checking balance rollback");
+        }
+        util::log("wallet: BuckMe did not confirm the requested total; checking credit reversed");
+        return Result::Unconfirmed;
+    }
     if (after) *after = actual;
-    util::log("wallet: checking %lld -> %lld; %u bank stacks; savings not written",
-              static_cast<long long>(balance), static_cast<long long>(actual), scan.count);
+    util::log("wallet: BuckMe %lld -> %lld; credited Checking %lld",
+              static_cast<long long>(bank), static_cast<long long>(actual), static_cast<long long>(limit - bank));
     return Result::Ok;
 }
 

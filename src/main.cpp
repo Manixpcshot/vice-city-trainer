@@ -59,7 +59,7 @@ constexpr Row carRows[] = {
 constexpr Row moneyRows[] = {
     {Option::Cash, "Unlimited Cash", "Refill pocket cash automatically"},
     {Option::Bag, "Fill Cash Bag", "Top up pocket cash to $20,000"},
-    {Option::BuckMe, "Fill BuckMe", "Choose the Checking limit, then press Enter"},
+    {Option::BuckMe, "Fill BuckMe", "Add to Checking up to the selected BuckMe cap"},
     {Option::AddCash, "Add Cash", "Choose an amount and press Enter"}
 };
 constexpr Row appearanceToggle{Option::AppearanceTools, "Character Appearance Tools", "Enable manual outfit changes for this session"};
@@ -1424,17 +1424,20 @@ void perform(Option option, int choice, const Ped& ped) {
         if (choice >= 0 && choice < static_cast<int>(std::size(cashAmounts))) addPocketCash(ped, cashAmounts[choice]);
         break;
     case Option::BuckMe: {
+        if (choice < 0 || choice >= static_cast<int>(std::size(checkingLimits))) break;
         int64_t before = 0, after = 0;
         const auto limit = checkingLimits[choice];
         const auto result = wallet::fillChecking(limit, &before, &after);
         if (result == wallet::Result::Ok) {
-            report(util::fmt("Checking: $%lld -> $%lld", static_cast<long long>(before), static_cast<long long>(after)));
+            report(util::fmt(tr("BuckMe: $%lld → $%lld"), static_cast<long long>(before), static_cast<long long>(after)));
         } else if (result == wallet::Result::AtLimit) {
-            report(util::fmt("Checking already at or above %s", checkingLabels[choice]));
+            report(util::fmt(tr("BuckMe is at or above %s. No money added."), checkingLabels[choice]));
         } else if (result == wallet::Result::NoCashItem) {
             report("Deposit cash once at an ATM, then retry");
+        } else if (result == wallet::Result::Unconfirmed) {
+            report("BuckMe could not confirm the balance. Deposit reverted.");
         } else {
-            report(util::fmt("Checking: %s", wallet::text(result)));
+            report(util::fmt(tr("BuckMe: %s"), wallet::text(result)));
         }
         break;
     }
@@ -1588,8 +1591,8 @@ void interfaceScript() {
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
     models::load();
-    util::log("Vodka Trainer 0.10.18: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.18: F8");
+    util::log("Vodka Trainer 0.10.19: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.19: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {

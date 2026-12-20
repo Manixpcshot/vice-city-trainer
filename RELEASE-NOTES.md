@@ -1,3 +1,11 @@
+## 0.10.19
+
+- Fill BuckMe now credits only the remaining headroom under the selected total BuckMe cap. It skips balances at or above the cap and reverts a credit if the game does not confirm the expected balance.
+
+## ۰٫۱۰٫۱۹
+
+- پر کردن باک‌می فقط به اندازهٔ فاصلهٔ موجودی کل تا سقف انتخاب‌شده پول اضافه می‌کند. در سقف یا بالاتر از آن واریزی انجام نمی‌شود. اگر بازی موجودی مورد انتظار را تأیید نکند، واریز برگردانده می‌شود.
+
 ## 0.10.18
 
 - Redesigned the bilingual installer with clearer folder validation, the bundled version shown on the offline option, and action labels that reflect the selected method and installed version.
