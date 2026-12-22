@@ -1,3 +1,15 @@
+## 0.10.22
+
+- Open Cars → Trainer Garage in F8 to spawn ready-made sport builds and boats or jet skis. Use the arrow keys to pick a model and Enter to spawn it.
+- Press F to add or remove the selected vehicle from Favorites. The list is saved between runs.
+- Spawn Again repeats the last sport build or watercraft successfully spawned in the current session.
+
+## ۰٫۱۰٫۲۲
+
+- برای ساخت خودروی اسپرت آماده، قایق یا جت‌اسکی از تب خودرو در منوی F8 وارد گاراژ ترینر شوید. با کلیدهای چپ و راست مدل را انتخاب کنید و Enter بزنید.
+- با F وسیلهٔ انتخابی را به علاقه‌مندی‌ها اضافه کنید یا از فهرست بردارید. فهرست بعد از خروج از بازی هم ذخیره می‌ماند.
+- اسپاون دوباره آخرین خودروی اسپرت یا وسیلهٔ آبی را که در نشست فعلی با موفقیت ساخته شده، دوباره می‌سازد.
+
 ## 0.10.21
 
 - The Cars tab groups street cars, ready-made sport builds, service vehicles, boats, aircraft and bikes, and the trainer garage.

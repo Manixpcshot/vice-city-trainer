@@ -27,7 +27,8 @@ namespace {
 constexpr DWORD kMenuKey = VK_F8;
 enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
-    SpawnCar, SpawnSport, SpawnService, SpawnBoat, Garage, Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe,
+    SpawnCar, SpawnSport, SpawnService, SpawnBoat, Garage, SpawnFavorite, SpawnLastGarageVehicle, ToggleFavorite,
+    Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe,
     AppearanceTools, WearMandy, NakedMandy, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves, StoryBrowse, StoryQueue, StorySources, StoryResult, NakedLucia, Aircraft, SpawnHelicopter, SpawnPlane, SpawnMilitaryAircraft, SpawnMotorcycle, AddCash
 };
 
@@ -47,16 +48,20 @@ constexpr Row profileRows[] = {
 };
 constexpr Row carRows[] = {
     {Option::SpawnCar, "Street Cars", "Choose a model with left / right"},
-    {Option::SpawnSport, "Sport Builds", "Pick a ready-made custom sports car"},
+    {Option::SpawnSport, "Sport Builds", "Ready-made builds · F to favorite"},
     {Option::SpawnService, "Service Vehicles", "Pick a police or service vehicle"},
-    {Option::SpawnBoat, "Boats & Jet Skis", "Spawn on clear water near the shore"},
+    {Option::SpawnBoat, "Boats & Jet Skis", "Open water near shore · F to favorite"},
     {Option::Aircraft, "Aircraft & Bikes", "Open the aircraft and motorcycle spawner"},
-    {Option::Garage, "Trainer Garage", "Open your saved vehicles"},
+    {Option::Garage, "Trainer Garage", "Sport builds, boats and favorites"},
     {Option::VehicleGod, "Indestructible Car", "Protect your current vehicle and tyres"},
     {Option::Repair, "Repair Vehicle", "Fix your current vehicle"},
     {Option::Fuel, "Refuel Vehicle", "Fill the current vehicle's tank"},
 };
 constexpr Row garageRows[] = {
+    {Option::SpawnSport, "Sport Builds", "Ready-made builds · F to favorite"},
+    {Option::SpawnBoat, "Boats & Jet Skis", "Open water near shore · F to favorite"},
+    {Option::SpawnFavorite, "Favorites", "Enter to spawn · F to remove"},
+    {Option::SpawnLastGarageVehicle, "Spawn Again", "Repeat the last sport build or boat this session"},
     {Option::RemoveTracker, "Remove Vehicle Tracker", "Remove the tracker from the car you're in"},
     {Option::RegisterCar, "Register in Trainer Garage", "Save the current car, even with a tracker"},
     {Option::SpawnSavedCar, "Spawn Registered Car", "Left / right to pick a trainer garage slot"},
@@ -190,6 +195,13 @@ constexpr CarChoice boats[] = {
     {"Squalo", "squalo"}, {"Blade 500", "blade500"}, {"Lurepredator", "lurepredator"}
 };
 
+constexpr int sportCount = std::size(sportBuilds);
+constexpr int garageCatalogSize = sportCount + std::size(boats);
+
+const CarChoice& garageChoice(int index) {
+    return index < sportCount ? sportBuilds[index] : boats[index - sportCount];
+}
+
 struct VehicleGroup { Option row; const CarChoice* choices; int count; };
 constexpr VehicleGroup vehicleGroups[] = {
     {Option::SpawnCar, cars, std::size(cars)}, {Option::SpawnSport, sportBuilds, std::size(sportBuilds)},
@@ -282,6 +294,9 @@ struct MenuState {
     int checkingTier = 0;
     int selectedVehicles[std::size(vehicleGroups)]{};
     int garageSlot = 0;
+    std::vector<int> favoriteVehicles;
+    int selectedFavorite = 0;
+    int lastGarageVehicle = -1;
     int relationship = 50;
     int wanted = 0;
     int lockedWanted = 0;
@@ -324,6 +339,52 @@ void report(const std::string& value) {
     menu.statusUntil = GetTickCount64() + 4500;
     util::log("Vodka Trainer: %s", value.c_str());
     showNotification(menu.status.c_str());
+}
+
+std::wstring favoritesPath() { return util::dataDir() + L"trainer_favorites.ini"; }
+
+std::string favoriteKey(int index) {
+    const auto& car = garageChoice(index);
+    return util::fmt("%s_%08X", car.model, car.preset);
+}
+
+void loadFavorites() {
+    util::Ini ini;
+    ini.load(favoritesPath());
+    menu.favoriteVehicles.clear();
+    for (int i = 0; i < garageCatalogSize; ++i)
+        if (ini.get(favoriteKey(i)) == "1") menu.favoriteVehicles.push_back(i);
+}
+
+int selectedGarageVehicle(Option option) {
+    switch (option) {
+    case Option::SpawnSport: return menu.selectedVehicles[vehicleGroup(option)];
+    case Option::SpawnBoat: return sportCount + menu.selectedVehicles[vehicleGroup(option)];
+    case Option::SpawnFavorite:
+        return menu.favoriteVehicles.empty() ? -1 : menu.favoriteVehicles[menu.selectedFavorite];
+    case Option::SpawnLastGarageVehicle: return menu.lastGarageVehicle;
+    default: return -1;
+    }
+}
+
+void toggleFavorite(int index) {
+    auto updated = menu.favoriteVehicles;
+    const auto item = std::lower_bound(updated.begin(), updated.end(), index);
+    const bool added = item == updated.end() || *item != index;
+    if (added) updated.insert(item, index);
+    else updated.erase(item);
+
+    util::Ini ini;
+    for (int favorite : updated) ini.set(favoriteKey(favorite), "1");
+    if (!ini.save(favoritesPath(), "# Vice City Trainer favorites\n")) {
+        report("Could not save favorites");
+        return;
+    }
+    const int previouslySelected = selectedGarageVehicle(Option::SpawnFavorite);
+    const auto nextSelection = std::lower_bound(updated.begin(), updated.end(), previouslySelected);
+    menu.selectedFavorite = std::max(0, std::min(int(nextSelection - updated.begin()), int(updated.size()) - 1));
+    menu.favoriteVehicles = std::move(updated);
+    report(added ? "Added to favorites" : "Removed from favorites");
 }
 
 int fitnessIndex(Option option) {
@@ -430,6 +491,9 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
         if (vehicle >= 0) {
             const int count = vehicleGroups[vehicle].count;
             menu.selectedVehicles[vehicle] = (menu.selectedVehicles[vehicle] + step + count) % count;
+        } else if (option == Option::SpawnFavorite && !menu.favoriteVehicles.empty()) {
+            const int count = static_cast<int>(menu.favoriteVehicles.size());
+            menu.selectedFavorite = (menu.selectedFavorite + step + count) % count;
         } else if (option == Option::AddCash) {
             const int count = std::size(cashAmounts);
             menu.cashAmount = (menu.cashAmount + step + count) % count;
@@ -458,6 +522,14 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
             menu.fitnessValues[stat] = std::clamp(menu.fitnessValues[stat] + step * increment, minimum, maximum);
         }
         break;
+    case 'F':
+        if (!menu.supported || menu.busy || menu.pending != Option::None ||
+            (option != Option::SpawnSport && option != Option::SpawnBoat && option != Option::SpawnFavorite)) break;
+        if (const int index = selectedGarageVehicle(option); index >= 0) {
+            menu.pending = Option::ToggleFavorite;
+            menu.pendingValue = index;
+        }
+        break;
     case VK_RETURN: {
         if (menu.supported && (!profile || menu.profileLoaded) && !menu.busy && menu.pending == Option::None) {
             if (const auto* subpage = subpageFor(option)) {
@@ -467,7 +539,10 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
                 break;
             }
             menu.pending = option;
-            if (vehicle >= 0) menu.pendingValue = menu.selectedVehicles[vehicle];
+            if (option == Option::SpawnSport || option == Option::SpawnBoat ||
+                option == Option::SpawnFavorite || option == Option::SpawnLastGarageVehicle)
+                menu.pendingValue = selectedGarageVehicle(option);
+            else if (vehicle >= 0) menu.pendingValue = menu.selectedVehicles[vehicle];
             else if (option == Option::AddCash) menu.pendingValue = menu.cashAmount;
             else if (air >= 0) menu.pendingValue = menu.selectedAircraft[air];
             else if (profile) menu.pendingValue = menu.profile[who];
@@ -732,17 +807,18 @@ Vehicle summonModel(const Ped& ped, uint64_t model, const char* label) {
     return result;
 }
 
-void summonCar(const Ped& ped, const CarChoice& choice) {
+bool summonCar(const Ped& ped, const CarChoice& choice) {
     const Vehicle car = summonModel(ped, util::modelKey(choice.model), choice.label);
-    if (!car.valid()) return;
+    if (!car.valid()) return false;
     if (choice.preset) {
         if (!vpresets::applyKeepingBody(car, choice.preset)) {
             report("Base car spawned; custom preset unavailable");
-            return;
+            return true;
         }
         lastSpawnedPreset = choice.preset;
     }
     report(util::fmt(tr("%s spawned"), choice.label));
+    return true;
 }
 
 bool boatSpawnPoint(const Ped& ped, Vector3& position, float& heading) {
@@ -786,22 +862,22 @@ bool boatSpawnPoint(const Ped& ped, Vector3& position, float& heading) {
     return false;
 }
 
-void summonBoat(const Ped& ped, const CarChoice& choice) {
+bool summonBoat(const Ped& ped, const CarChoice& choice) {
     const auto model = util::modelKey(choice.model);
     if (!nativeExists(0xA48BC4EA86630383ull) || !game::modelIsBoat(model)) {
         report("Boat model unavailable in this build");
-        return;
+        return false;
     }
     Vector3 position{};
     float heading = 0.f;
     if (!boatSpawnPoint(ped, position, heading)) {
         report("Face open water near the shore to spawn a boat");
-        return;
+        return false;
     }
     if (!game::loadModel(model, 5000)) {
         game::releaseModel(model);
         report("Boat model could not be loaded");
-        return;
+        return false;
     }
     Vehicle result{};
     const bool spawned = game::me() == ped && canPlay(ped) &&
@@ -809,11 +885,12 @@ void summonBoat(const Ped& ped, const CarChoice& choice) {
     game::releaseModel(model);
     if (!spawned || !game::exists(result)) {
         report("Boat spawn could not be completed");
-        return;
+        return false;
     }
     lastSpawned = result;
     lastSpawnedPreset = 0;
     report(util::fmt(tr("%s spawned"), choice.label));
+    return true;
 }
 
 bool aircraftSpawnPoint(const Ped& ped, const AircraftChoice& model, Vector3& position, float& heading) {
@@ -1359,6 +1436,9 @@ void fixGame(const Ped& p, Option action) {
 
 void perform(Option option, int choice, const Ped& ped) {
     switch (option) {
+    case Option::ToggleFavorite:
+        if (choice >= 0 && choice < garageCatalogSize) toggleFavorite(choice);
+        return;
     case Option::StoryBrowse:
         if (!storySaves::browse(menu.persian)) report("Could not open the save ZIP picker");
         return;
@@ -1425,13 +1505,25 @@ void perform(Option option, int choice, const Ped& ped) {
     }
     if (!menu.appearanceTools && (option == Option::WearMandy || option == Option::NakedMandy ||
                                   option == Option::NakedLucia)) return;
+    const bool garageSpawn = option == Option::SpawnSport || option == Option::SpawnBoat ||
+        option == Option::SpawnFavorite || option == Option::SpawnLastGarageVehicle;
+    if (garageSpawn && choice < 0) {
+        report(option == Option::SpawnFavorite ? "No favorite vehicles yet" : "No sport build or boat spawned yet");
+        return;
+    }
     if (!canPlay(ped)) { report("Enter free roam first"); return; }
+    if (garageSpawn) {
+        if (choice >= garageCatalogSize) return;
+        const auto& model = garageChoice(choice);
+        const bool spawned = choice < sportCount ? summonCar(ped, model) : summonBoat(ped, model);
+        if (spawned) menu.lastGarageVehicle = choice;
+        return;
+    }
     const int vehicle = vehicleGroup(option);
     if (vehicle >= 0) {
         const auto& group = vehicleGroups[vehicle];
         if (choice < 0 || choice >= group.count) return;
-        if (option == Option::SpawnBoat) summonBoat(ped, group.choices[choice]);
-        else summonCar(ped, group.choices[choice]);
+        summonCar(ped, group.choices[choice]);
         return;
     }
     if (option == Option::AddWeapon) {
@@ -1556,6 +1648,16 @@ void perform(Option option, int choice, const Ped& ped) {
 }
 
 std::string rowValue(Option option) {
+    if (option == Option::SpawnSport || option == Option::SpawnBoat) {
+        const int index = selectedGarageVehicle(option);
+        const char* label = garageChoice(index).label;
+        return std::binary_search(menu.favoriteVehicles.begin(), menu.favoriteVehicles.end(), index)
+            ? std::string("* ") + label : label;
+    }
+    if (option == Option::SpawnFavorite || option == Option::SpawnLastGarageVehicle) {
+        const int index = selectedGarageVehicle(option);
+        return index < 0 ? "--" : garageChoice(index).label;
+    }
     const int vehicle = vehicleGroup(option);
     if (vehicle >= 0) return vehicleGroups[vehicle].choices[menu.selectedVehicles[vehicle]].label;
     const int air = aircraftGroup(option);
@@ -1714,7 +1816,7 @@ void drawMenu(float scale) {
             value = rowValue(row.id);
             const bool adjustable = row.id == Option::WantedLock ||
                 (value != "ON" && value != "OFF" && value != "LOCKED" && value != "ENTER" &&
-                 value != "--" && row.id != Option::RegisterCar);
+                 value != "--" && row.id != Option::RegisterCar && row.id != Option::SpawnLastGarageVehicle);
             rows[i] = {row.title, detail, value.c_str(), static_cast<uint8_t>(adjustable)};
         }
     }
@@ -1748,13 +1850,14 @@ void interfaceScript() {
     util::Ini prefs;
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
+    loadFavorites();
     BOOL animationsEnabled = TRUE;
     if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animationsEnabled, 0)) {
         menu.animate = animationsEnabled != FALSE;
     }
     models::load();
-    util::log("Vodka Trainer 0.10.21: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.21: F8");
+    util::log("Vodka Trainer 0.10.22: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.22: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
