@@ -34,7 +34,7 @@ std::wstring helperPath() {
     const auto* data = loaded ? LockResource(loaded) : nullptr;
     const DWORD size = SizeofResource(module, resource);
     if (!data || !size) return {};
-    const auto path = util::dataDir() + L"story-import-0.10.20.exe";
+    const auto path = util::dataDir() + L"story-import-0.10.21.exe";
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file != INVALID_HANDLE_VALUE) {
         DWORD written = 0;

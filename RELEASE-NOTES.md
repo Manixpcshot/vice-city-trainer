@@ -1,3 +1,15 @@
+## 0.10.21
+
+- The Cars tab groups street cars, ready-made sport builds, service vehicles, boats, aircraft and bikes, and the trainer garage.
+- Spawn six watercraft near the shore. The trainer checks for open water and nearby vehicles before spawning.
+- Vehicle spawning checks that gameplay is ready, and Back returns to the row that opened a submenu.
+
+## ۰٫۱۰٫۲۱
+
+- تب خودرو، ماشین‌های خیابانی، اسپرت‌های آماده، خودروهای خدماتی، قایق‌ها، وسایل پرنده و موتورها و گاراژ را جدا نشان می‌دهد.
+- شش وسیلهٔ آبی به منو اضافه شده است. ترینر قبل از ساخت، باز بودن آب و وجود وسایل نقلیهٔ نزدیک را بررسی می‌کند.
+- ساخت وسیله فقط وقتی بازی آماده است انجام می‌شود و بازگشت از زیرمنو، انتخاب را به گزینهٔ قبلی برمی‌گرداند.
+
 ## 0.10.20
 
 - The F8 menu has three built-in header images and short opening and tab transitions. It honors the Windows animation setting and uses the plain header if a texture is unavailable.
