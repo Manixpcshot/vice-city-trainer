@@ -48,9 +48,9 @@ New-Item -ItemType Directory -Force "$work/payload/mods/ViceCityTrainerData" | O
 try {
     if (-not $RuntimeZip) {
         $RuntimeZip = Join-Path $work 'vicehook-distribution.zip'
-        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/ACDevkit/Kerosene/releases/download/v0.11.0-alpha/Kerosene-0.11.0-alpha-larp.zip' -OutFile $RuntimeZip
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/ACDevkit/Kerosene/releases/download/v0.14.0-alpha/Kerosene-0.14.0-alpha-larp.zip' -OutFile $RuntimeZip
     }
-    $expected = '62445E2197A55662655D963144290CD380A122E01D7E3689A072107523CEB257'
+    $expected = '96670568DA388BC843266C3D0DA31A5C756065734B75F6F12D9F8E829375EC5A'
     if ((Get-FileHash -LiteralPath $RuntimeZip -Algorithm SHA256).Hash -ne $expected) {
         throw 'ViceHook distribution checksum did not match'
     }
@@ -61,6 +61,10 @@ try {
     $notices = foreach ($license in (Get-ChildItem -LiteralPath "$root/licenses" -File | Sort-Object Name)) {
         $license.Name
         Get-Content -LiteralPath $license.FullName -Raw
+    }
+    $notices += foreach ($name in @('ViceHook-LICENSE.txt', 'ViceHook-NOTICE.md')) {
+        "Bundled ViceHook (Kerosene v0.14.0-alpha) $name"
+        Get-Content -LiteralPath "$work/runtime/licenses/$name" -Raw
     }
     $notices | Set-Content -LiteralPath "$work/payload/mods/ViceCityTrainerData/LICENSES.txt" -Encoding utf8
     $payload = Join-Path $outputPath 'ViceCityTrainer-Payload.zip'

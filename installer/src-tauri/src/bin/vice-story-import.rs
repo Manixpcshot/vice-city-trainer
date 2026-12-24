@@ -82,7 +82,7 @@ fn add_after_exit(root: &Path, source: &Path, index: usize, pid: u32, ack: &Path
     if handle.0.is_null() {
         return Err(io("Could not watch the running game"));
     }
-    let root = packages::vodka_folder(root)?;
+    let root = packages::game_folder(root)?;
     let prepared = story_saves::prepare(source, index)?;
     story_saves::available(&root, &prepared.slot)?;
     write(ack, b"queued\n")?;

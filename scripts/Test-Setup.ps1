@@ -3,45 +3,69 @@ $ErrorActionPreference = 'Stop'
 $version = (Get-Content (Join-Path $PSScriptRoot '../VERSION') -Raw).Trim()
 $setupName = if ($OfflineBundle) { "ViceCityTrainer-Setup-Offline-$version.exe" } else { "ViceCityTrainer-Setup-$version.exe" }
 $setup = (Resolve-Path -LiteralPath (Join-Path $Output $setupName)).Path
-$fixture = Join-Path (Split-Path $setup) ('setup-test-' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path "$fixture/mods/ViceCityTrainerData" -Force | Out-Null
+$testRoot = Join-Path (Split-Path $setup) ('setup-test-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $testRoot | Out-Null
 
-function Invoke-Setup([string]$Mode, [int]$ExpectedCode = 0) {
-    $result = Start-Process -FilePath $setup -ArgumentList "$Mode `"$fixture`"" -WindowStyle Hidden -PassThru -Wait
+function Invoke-Setup([string]$Mode, [string]$Target, [int]$ExpectedCode = 0) {
+    $result = Start-Process -FilePath $setup -ArgumentList "$Mode `"$Target`"" -WindowStyle Hidden -PassThru -Wait
     if ($result.ExitCode -ne $ExpectedCode) {
-        throw "Setup $Mode exited with code $($result.ExitCode), expected $ExpectedCode"
+        throw "Setup $Mode for $Target exited with code $($result.ExitCode), expected $ExpectedCode"
     }
 }
 
 try {
-    Invoke-Setup '--offline' 1
-    Set-Content -LiteralPath "$fixture/vodka.exe" -Value fixture
-    $preserved = @('Story.sav', 'xinput1_4.dll', 'mods/ViceHook.dll', 'mods/OtherMod.asi', 'mods/ViceCityTrainerData/settings.ini')
-    foreach ($file in $preserved) {
-        Set-Content -LiteralPath "$fixture/$file" -Value sentinel -NoNewline
-    }
-
-    Invoke-Setup '--offline'
-    $trainer = "$fixture/mods/VodkaTrainer.asi"
-    $marker = "$fixture/mods/ViceCityTrainerData/install.version"
-    if (-not (Test-Path -LiteralPath $trainer -PathType Leaf) -or
-        (Get-Content -LiteralPath $marker -Raw) -ne $version) {
-        throw 'Setup did not install the bundled trainer'
-    }
-
-    Invoke-Setup '--remove'
-    Invoke-Setup '--remove'
-    if ((Test-Path -LiteralPath $trainer) -or (Test-Path -LiteralPath $marker)) {
-        throw 'Uninstall left the trainer installed'
-    }
-    foreach ($file in $preserved) {
-        if ((Get-Content -LiteralPath "$fixture/$file" -Raw) -ne 'sentinel') {
-            throw "Setup changed $file"
+    Invoke-Setup '--offline' $testRoot 1
+    $layouts = @(
+        @{ Name = 'VODKA'; Engine = 'vodka.exe'; Loader = 'xinput1_4.dll' }
+        @{ Name = 'LARP'; Engine = 'bin/larp.exe'; Loader = 'bin/xinput1_4.dll' }
+        @{ Name = 'LARP More Better'; Engine = 'bin/larp.exe'; Manifest = 'bin/BUILD.txt' }
+        @{ Name = 'LARP More Better Zen 5'; Engine = 'bin/larp-znver5.exe' }
+    )
+    foreach ($layout in $layouts) {
+        $fixture = Join-Path $testRoot $layout.Name
+        New-Item -ItemType Directory -Path "$fixture/bin","$fixture/mods/ViceCityTrainerData" -Force | Out-Null
+        Set-Content -LiteralPath "$fixture/$($layout.Engine)" -Value fixture
+        if ($layout.Manifest) { Set-Content -LiteralPath "$fixture/$($layout.Manifest)" -Value 'larp-more-better' }
+        $preserved = @('Story.sav', 'mods/OtherMod.asi', 'mods/ViceCityTrainerData/settings.ini')
+        foreach ($file in $preserved) {
+            Set-Content -LiteralPath "$fixture/$file" -Value sentinel -NoNewline
         }
+
+        $selected = if ($layout.Engine.StartsWith('bin/')) { "$fixture/bin" } else { $fixture }
+        Invoke-Setup '--offline' $selected
+        $trainer = "$fixture/mods/VodkaTrainer.asi"
+        $marker = "$fixture/mods/ViceCityTrainerData/install.version"
+        if (-not (Test-Path -LiteralPath $trainer -PathType Leaf) -or
+            -not (Test-Path -LiteralPath "$fixture/mods/ViceHook.dll" -PathType Leaf) -or
+            (Get-Content -LiteralPath $marker -Raw) -ne $version) {
+            throw "Setup did not install the bundled trainer for $($layout.Name)"
+        }
+        foreach ($loader in @('xinput1_4.dll', 'bin/xinput1_4.dll')) {
+            if ((Test-Path -LiteralPath "$fixture/$loader" -PathType Leaf) -ne ($loader -eq $layout.Loader)) {
+                throw "Unexpected loader placement for $($layout.Name)"
+            }
+        }
+        $preserved += 'mods/ViceHook.dll'
+        if ($layout.Loader) { $preserved += $layout.Loader }
+        foreach ($file in $preserved) {
+            Set-Content -LiteralPath "$fixture/$file" -Value sentinel -NoNewline
+        }
+        Invoke-Setup '--offline' $fixture
+
+        Invoke-Setup '--remove' $fixture
+        Invoke-Setup '--remove' $fixture
+        if ((Test-Path -LiteralPath $trainer) -or (Test-Path -LiteralPath $marker)) {
+            throw "Uninstall left the trainer installed for $($layout.Name)"
+        }
+        foreach ($file in $preserved) {
+            if ((Get-Content -LiteralPath "$fixture/$file" -Raw) -ne 'sentinel') {
+                throw "Setup changed $file for $($layout.Name)"
+            }
+        }
+        Write-Output "Offline install and uninstall passed for $($layout.Name)"
     }
-    Write-Output 'Offline install and uninstall passed'
 } finally {
-    $fixtureRoot = (Resolve-Path -LiteralPath $fixture).Path
+    $fixtureRoot = (Resolve-Path -LiteralPath $testRoot).Path
     if ((Split-Path $fixtureRoot) -eq (Split-Path $setup)) {
         Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
     }

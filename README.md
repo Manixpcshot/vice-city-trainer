@@ -2,20 +2,22 @@
 
 [فارسی](README.fa.md) · [Releases](https://github.com/Manixpcshot/vice-city-trainer/releases)
 
-A Windows x64 trainer for GTA VI offline Story Mode through the VODKA compatibility layer. Built for the Xbox Series game build 1.0.2.1.
+A Windows x64 trainer for GTA VI offline Story Mode through VODKA, LARP, and LARP More Better. Built for the Xbox Series game build 1.0.2.1.
 
 ## Install or uninstall
 
 1. Download `ViceCityTrainer-Setup-<version>.exe` from Releases.
-2. Close VODKA and choose the folder containing `vodka.exe`.
+2. Close the game and choose the runner folder. Select the folder containing `vodka.exe` for VODKA, or the folder with `bin/larp.exe` for LARP and LARP More Better.
 3. Choose **Install mod**. **Offline** uses the trainer version embedded in the EXE. **Online** downloads the latest published payload from this repository and verifies its SHA-256 checksum.
-4. Start the game and press **F8**. Press **L** while the menu is open to switch between English and Persian.
+4. Start the game and press **F8** in VODKA or **F4** in either LARP build. Press **L** while the menu is open to switch between English and Persian.
+
+LARP More Better uses its own mod loader. Setup adds ViceHook and the trainer to `mods`. For plain LARP, it also installs the shared loader in `bin` if it is missing. The **Launch game** button can open the LARP launcher when `larp-launcher.exe` is present. Otherwise, start LARP as usual. [Upstream loader layout](https://github.com/ACDevkit/Kerosene/blob/main/release/INSTALL-larp.txt)
 
 Hold **R3** (click the right stick) by itself for about a second to open the trainer with a controller. Use the D-pad and **A / Cross** to navigate and confirm. Hold D-pad left or right to change tabs. In a submenu, holding left goes back. **B / Circle** closes the panel from any page. In the garage, hold **A / Cross** on a sport build, boat, or favorite to toggle it.
 
 If your VODKA bindings use R3, set `open_button=l3` in `mods/ViceCityTrainerData/trainer_controller.ini` and restart the game. Set `open_button=off` to open only with the keyboard. PlayStation controllers work when the layer exposes them through ViceHook or a remapper presents them as an Xbox controller.
 
-Choose **Uninstall mod**, select the VODKA folder and confirm to remove the trainer. The setup preserves saves, trainer settings, ViceHook and the XInput loader. It installs bundled copies of missing loader dependencies during installation.
+Choose **Uninstall mod**, select the runner folder and confirm to remove the trainer. The setup preserves saves, trainer settings, ViceHook and the XInput loader.
 
 The standard bilingual setup includes the small Microsoft WebView2 bootstrapper. It needs internet for WebView2 only when that runtime is missing. **Setup-Offline** includes Microsoft's full x64 WebView2 runtime for a completely offline first launch. Both EXEs include the trainer for offline installation and removal.
 

@@ -27,7 +27,8 @@ bool g_unloaded = false;
 
 namespace {
 
-constexpr DWORD kMenuKey = VK_F8;
+DWORD menuKey() { return ui::layer() == ui::Layer::Larp ? VK_F4 : VK_F8; }
+const char* menuKeyLabel() { return menuKey() == VK_F4 ? "F4" : "F8"; }
 enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
     SpawnCar, SpawnSport, SpawnService, SpawnBoat, Garage, SpawnFavorite, SpawnLastGarageVehicle, ToggleFavorite,
@@ -468,10 +469,10 @@ bool canFavorite(Option option) {
 }
 
 void handleMenuKey(DWORD key) {
-    if (key == kMenuKey) {
+    if (key == menuKey()) {
         menu.open = !menu.open;
         if (menu.open) menu.openedAt = menu.pageChangedAt = GetTickCount64();
-        util::log("Vodka Trainer: F8 %s menu", menu.open ? "opened" : "closed");
+        util::log("Vice City Trainer: %s %s menu", menuKeyLabel(), menu.open ? "opened" : "closed");
         return;
     }
     if (!menu.open) return;
@@ -574,8 +575,14 @@ void handleMenuKey(DWORD key) {
 
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
     if (repeated || released) return;
+    if (key == menuKey()) {
+        menu.usingController = false;
+        menu.controller.cancelNavigation();
+        handleMenuKey(key);
+        return;
+    }
     switch (key) {
-    case kMenuKey: case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT:
+    case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT:
     case VK_TAB: case VK_ESCAPE: case VK_BACK: case VK_RETURN: case VK_PRIOR: case VK_NEXT:
     case 'L': case 'F':
         menu.usingController = false;
@@ -616,9 +623,9 @@ bool pollController(WORD openButton) {
     if (action == Action::None) return closingButtonHeld;
     menu.usingController = true;
     switch (action) {
-    case Action::Open: handleMenuKey(kMenuKey); break;
+    case Action::Open: handleMenuKey(menuKey()); break;
     case Action::Close:
-        handleMenuKey(kMenuKey);
+        handleMenuKey(menuKey());
         closingButtonHeld = true;
         break;
     case Action::Up: handleMenuKey(VK_UP); break;
@@ -1951,7 +1958,7 @@ void drawMenu(float scale) {
                          now < menu.statusUntil ? menu.status.c_str() : nullptr;
     const F8MenuFrame frame{
         tabs.data(), tabs.size(), rows.data(), static_cast<size_t>(page.count), isArmory ? &armory : nullptr,
-        menu.subpage ? page.label : nullptr, status, static_cast<size_t>(menu.page),
+        menu.subpage ? page.label : nullptr, status, menuKeyLabel(), static_cast<size_t>(menu.page),
         static_cast<size_t>(menu.selected), scale, progress(menu.openedAt, 150), progress(menu.pageChangedAt, 170),
         headerArt(menu.page), static_cast<uint8_t>(menu.persian), static_cast<uint8_t>(menu.supported),
         static_cast<uint8_t>(menu.usingController)
@@ -1984,11 +1991,11 @@ void interfaceScript() {
         menu.animate = animationsEnabled != FALSE;
     }
     models::load();
-    util::log("Vodka Trainer 0.10.26: started. Press F8. Game build stamp: %u", getGameVersion());
+    util::log("Vice City Trainer 0.10.27: started. Press %s. Game build stamp: %u", menuKeyLabel(), getGameVersion());
     const auto welcome = openButton
-        ? util::fmt(tr("Vice City Trainer 0.10.26 · F8 / Hold %s"),
+        ? util::fmt(tr("Vice City Trainer 0.10.27 · %s / Hold %s"), menuKeyLabel(),
             openButton == XINPUT_GAMEPAD_LEFT_THUMB ? "L3" : "R3")
-        : std::string("Vice City Trainer 0.10.26 · F8");
+        : util::fmt("Vice City Trainer 0.10.27 · %s", menuKeyLabel());
     showNotification(welcome.c_str());
     for (;;) {
         updateReadiness(nextCheck);

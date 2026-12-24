@@ -21,9 +21,9 @@ fn setup_version() -> &'static str {
 async fn browse_folder(app: tauri::AppHandle, persian: bool) -> Result<Option<String>, SetupError> {
     tauri::async_runtime::spawn_blocking(move || {
         let title = if persian {
-            "پوشهٔ ودکا را انتخاب کنید"
+            "پوشهٔ اجراکنندهٔ بازی را انتخاب کنید"
         } else {
-            "Choose your VODKA folder"
+            "Choose your game runner folder"
         };
         app.dialog()
             .file()
@@ -44,7 +44,7 @@ async fn inspect(path: String) -> Result<InstalledState, SetupError> {
 }
 
 fn install(path: &Path, online: bool) -> Result<String, SetupError> {
-    let path = packages::vodka_folder(path)?;
+    let path = packages::game_folder(path)?;
     if online {
         packages::install(&path, &packages::latest_payload()?)
     } else {

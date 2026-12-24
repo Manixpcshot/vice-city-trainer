@@ -2,64 +2,64 @@
 
 const translations = {
   en: {
-    heading: "Vice City Trainer", language: "Language", actions: "Mod actions", play: "Launch VODKA",
+    heading: "Vice City Trainer", language: "Language", actions: "Mod actions", play: "Launch game",
     installTab: "Install or update", install: "Install trainer", remove: "Uninstall",
     reinstall: "Reinstall trainer", installLatest: "Install latest release", installBundled: "Install bundled version",
-    folder: "VODKA folder", browse: "Browse…", method: "Installation method",
+    folder: "Game runner folder", browse: "Browse…", method: "Installation method",
     offline: "Offline", offlineInfo: "Install the bundled version.",
     online: "Online", onlineInfo: "Download the latest release from GitHub.",
     removeInfo: "Your saves, trainer settings and shared mod loader stay in place.",
-    confirm: "I want to uninstall Vice City Trainer.", choose: "Choose the folder containing vodka.exe.",
+    confirm: "I want to uninstall Vice City Trainer.", choose: "Choose the VODKA, LARP or LARP More Better folder.",
     installed: "Installed", missing: "Trainer is not installed.", checking: "Checking folder…",
     workingOffline: "Installing the bundled version…",
     workingOnline: "Downloading and verifying the latest release…",
     workingRemove: "Uninstalling Vice City Trainer…",
-    done: "Installed", openMenu: "Use Launch VODKA, then press F8 in the game.", removed: "Vice City Trainer was uninstalled.",
-    launching: "Starting VODKA…", launched: "VODKA started.", launchedWithTrainer: "VODKA started. Press F8 in the game.",
+    done: "Installed", openMenu: "Start the game and press {key}.", removed: "Vice City Trainer was uninstalled.",
+    launching: "Starting the game launcher…", launched: "Launcher started.", launchedWithTrainer: "Launcher started. In the game, press {key}.",
     legacy: "Installed · version unknown",
     errors: {
-      folder: "Choose the folder containing vodka.exe.",
-      running: "Close VODKA before installing or uninstalling.",
-      launchRunning: "VODKA is already running.",
-      launch: "VODKA could not start from this folder.",
+      folder: "Choose the VODKA, LARP or LARP More Better folder.",
+      running: "Close the game before installing or uninstalling.",
+      launchRunning: "The game is already running.",
+      launch: "The launcher could not start from this folder.",
       busy: "Another setup operation is in progress. Try again when it finishes.",
       path: "Setup cannot use a linked or incompatible file or folder.",
       network: "Could not reach GitHub. Try again or use Offline.",
       release: "GitHub did not return a usable release. Try Offline.",
       checksum: "The downloaded package failed its integrity check.",
       package: "The installer could not read this trainer package.",
-      recovery: "Some files could not be restored. Setup kept the backup in the VODKA folder.",
+      recovery: "Some files could not be restored. Setup kept the backup in the runner folder.",
       io: "Setup could not access the files. Check folder permissions and try again.",
     },
   },
   fa: {
-    heading: "ترینر وایس‌سیتی", language: "زبان", actions: "عملیات ترینر", play: "اجرای ودکا",
+    heading: "ترینر وایس‌سیتی", language: "زبان", actions: "عملیات ترینر", play: "اجرای بازی",
     installTab: "نصب یا به‌روزرسانی", install: "نصب ترینر", remove: "حذف ترینر",
     reinstall: "نصب دوبارهٔ ترینر", installLatest: "نصب آخرین نسخه", installBundled: "نصب نسخهٔ همراه",
-    folder: "پوشهٔ ودکا", browse: "انتخاب پوشه…", method: "روش نصب",
+    folder: "پوشهٔ اجراکنندهٔ بازی", browse: "انتخاب پوشه…", method: "روش نصب",
     offline: "آفلاین", offlineInfo: "نصب نسخهٔ همراه اینستالر",
     online: "آنلاین", onlineInfo: "دریافت آخرین نسخه از گیت‌هاب",
     removeInfo: "سیوها، تنظیمات ترینر و لودر مشترک مودها حفظ می‌شوند.",
-    confirm: "می‌خواهم ترینر وایس سیتی را حذف کنم.", choose: "پوشهٔ حاوی vodka.exe را انتخاب کنید.",
+    confirm: "می‌خواهم ترینر وایس سیتی را حذف کنم.", choose: "پوشهٔ ودکا، لارپ یا لارپ مور بتر را انتخاب کنید.",
     installed: "نسخهٔ نصب‌شده", missing: "ترینر نصب نشده است.", checking: "در حال بررسی پوشه…",
     workingOffline: "در حال نصب نسخهٔ همراه اینستالر…",
     workingOnline: "در حال دانلود و بررسی آخرین نسخه…",
     workingRemove: "در حال حذف ترینر وایس سیتی…",
-    done: "نصب شد، نسخهٔ", openMenu: "اجرای ودکا را بزنید و داخل بازی F8 را فشار دهید.", removed: "ترینر وایس‌سیتی حذف شد.",
-    launching: "در حال اجرای ودکا…", launched: "ودکا اجرا شد.", launchedWithTrainer: "ودکا اجرا شد. داخل بازی F8 را بزنید.",
+    done: "نصب شد، نسخهٔ", openMenu: "بازی را اجرا کنید و {key} را بزنید.", removed: "ترینر وایس‌سیتی حذف شد.",
+    launching: "در حال باز کردن لانچر…", launched: "لانچر باز شد.", launchedWithTrainer: "لانچر باز شد. داخل بازی {key} را بزنید.",
     legacy: "مود نصب است، نسخه مشخص نیست.",
     errors: {
-      folder: "پوشهٔ حاوی vodka.exe را انتخاب کنید.",
-      running: "پیش از نصب یا حذف، بازی ودکا را ببندید.",
-      launchRunning: "ودکا در حال اجراست.",
-      launch: "ودکا از این پوشه اجرا نشد.",
+      folder: "پوشهٔ ودکا، لارپ یا لارپ مور بتر را انتخاب کنید.",
+      running: "پیش از نصب یا حذف، بازی را ببندید.",
+      launchRunning: "بازی در حال اجراست.",
+      launch: "لانچر از این پوشه باز نشد.",
       busy: "نصب یا حذف دیگری در حال اجراست. پس از پایان آن دوباره تلاش کنید.",
       path: "اینستالر نمی‌تواند از فایل یا پوشهٔ پیوندی یا ناسازگار استفاده کند.",
       network: "اتصال به گیت‌هاب برقرار نشد. دوباره تلاش کنید یا آفلاین نصب کنید.",
       release: "بستهٔ انتشار در گیت‌هاب در دسترس نبود. نصب آفلاین را انتخاب کنید.",
       checksum: "اعتبارسنجی بستهٔ دانلودشده ناموفق بود.",
       package: "این بستهٔ ترینر قابل خواندن نیست.",
-      recovery: "بازگردانی بعضی فایل‌ها ممکن نشد. نسخهٔ پشتیبان در پوشهٔ ودکا نگه داشته شد.",
+      recovery: "بازگردانی بعضی فایل‌ها ممکن نشد. نسخهٔ پشتیبان در پوشهٔ اجراکننده نگه داشته شد.",
       io: "دسترسی به فایل‌ها ممکن نشد. مجوزهای پوشه را بررسی کنید و دوباره تلاش کنید.",
     },
   },
@@ -78,6 +78,7 @@ const removeInfo = document.querySelector("#remove-info");
 const buildNumber = document.querySelector("#build-number");
 const actionButtons = [...document.querySelectorAll(".switch button")];
 const languageButtons = [...document.querySelectorAll(".language")];
+const platforms = { vodka: "VODKA", larp: "LARP", larp_more_better: "LARP More Better" };
 
 function preference(key) {
   try { return localStorage.getItem(`setup.${key}`); } catch { return null; }
@@ -119,14 +120,17 @@ function primaryAction(bundledVersion) {
 
 function show(element, message) {
   const copy = translations[language];
-  element.textContent = message ? (message.error ? copy.errors[message.key] ?? copy.errors.io : copy[message.key]) : "";
+  const key = folder?.platform && folder.platform !== "vodka" ? "F4" : "F8";
+  const messageText = !message ? "" : message.error ? copy.errors[message.key] ?? copy.errors.io : copy[message.key];
+  const platform = element === state && platforms[folder?.platform];
+  element.textContent = platform ? `${platform} · ${messageText}` : messageText.replace("{key}", key);
   if (message?.version) {
     const version = document.createElement("bdi");
     version.dir = "ltr";
     version.textContent = `v${message.version}`;
     element.append(" ", version);
   }
-  if (message?.next) element.append(`. ${copy[message.next]}`);
+  if (message?.next) element.append(`. ${copy[message.next].replace("{key}", key)}`);
   element.dataset.tone = message?.error ? "error" : message?.tone ?? "";
   element.title = message?.detail ?? "";
 }
@@ -148,8 +152,8 @@ function render() {
   removeInfo.hidden = !removing;
   confirmRemoval.disabled = busy;
   submit.disabled = busy || !folder || (removing && (!folder.installed || !confirmRemoval.checked));
-  play.disabled = busy || !folder;
-  play.hidden = removing;
+  play.disabled = busy || !folder?.canLaunch;
+  play.hidden = removing || folder?.canLaunch === false;
   submit.dataset.action = action;
   const bundledVersion = folder?.bundledVersion ?? setupVersion;
   submit.textContent = copy[primaryAction(bundledVersion)];

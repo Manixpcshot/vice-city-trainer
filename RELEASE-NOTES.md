@@ -1,3 +1,13 @@
+## 0.10.27
+
+- Both installers recognize VODKA, LARP, and LARP More Better. Setup uses the loader location appropriate to each runner.
+- The trainer opens with F4 in both LARP builds and F8 in VODKA. Hold R3 to open with a controller.
+
+## ۰٫۱۰٫۲۷
+
+- هر دو اینستالر ودکا، LARP و LARP More Better را تشخیص می‌دهند و فایل‌ها را در مسیر مناسب هرکدام نصب می‌کنند.
+- منو در هر دو نسخهٔ LARP با F4 و در ودکا با F8 باز می‌شود. برای باز کردن با دسته، R3 را نگه دارید.
+
 ## 0.10.26
 
 - Hold R3 by itself for about one second to open the trainer. B or Circle closes the menu from any page.

@@ -50,12 +50,72 @@ fn io_error(error: io::Error) -> SetupError {
     SetupError::detail("io", error)
 }
 
-pub fn vodka_folder(path: &Path) -> Result<PathBuf> {
-    let path = path.canonicalize().map_err(|_| SetupError::new("folder"))?;
-    if !path.is_dir() || !path.join("vodka.exe").is_file() {
+#[derive(Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Platform {
+    Vodka,
+    Larp,
+    LarpMoreBetter,
+}
+
+const LARP_ENGINES: [&str; 2] = ["bin/larp.exe", "bin/larp-znver5.exe"];
+
+struct InstallTarget {
+    root: PathBuf,
+    platform: Platform,
+}
+
+impl InstallTarget {
+    fn engines(&self) -> &[&str] {
+        if self.platform == Platform::Vodka { &["vodka.exe"] } else { &LARP_ENGINES }
+    }
+
+    fn launcher(&self) -> Option<PathBuf> {
+        let path = self.root.join(if self.platform == Platform::Vodka { "vodka.exe" } else { "larp-launcher.exe" });
+        path.is_file().then_some(path)
+    }
+}
+
+fn find_target(path: &Path) -> Result<InstallTarget> {
+    let mut root = path.canonicalize().map_err(|_| SetupError::new("folder"))?;
+    if !root.is_dir() {
         return Err(SetupError::new("folder"));
     }
-    Ok(path)
+    if root.join("vodka.exe").is_file() {
+        validate_path(&root.join("vodka.exe"), false)?;
+        return Ok(InstallTarget { root, platform: Platform::Vodka });
+    }
+    if root.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.eq_ignore_ascii_case("bin")) {
+        root.pop();
+    }
+    validate_path(&root.join("bin"), true)?;
+    let mut found_engine = false;
+    for engine in LARP_ENGINES.map(|name| root.join(name)) {
+        validate_path(&engine, false)?;
+        found_engine |= engine.is_file();
+    }
+    if !found_engine {
+        return Err(SetupError::new("folder"));
+    }
+    let build = root.join("bin/BUILD.txt");
+    let mut marker = String::new();
+    if validate_path(&build, false).is_ok() {
+        if let Ok(file) = File::open(build) {
+            let _ = file.take(8192).read_to_string(&mut marker);
+        }
+    }
+    let build_name = marker.to_ascii_lowercase();
+    let platform = if root.join("lmb.toml").is_file() || root.join(LARP_ENGINES[1]).is_file() ||
+        build_name.contains("larp-more-better") || build_name.contains("larpmorebetter") {
+        Platform::LarpMoreBetter
+    } else {
+        Platform::Larp
+    };
+    Ok(InstallTarget { root, platform })
+}
+
+pub fn game_folder(path: &Path) -> Result<PathBuf> {
+    Ok(find_target(path)?.root)
 }
 
 #[cfg(windows)]
@@ -92,11 +152,14 @@ pub struct InstalledState {
     pub installed: bool,
     pub version: Option<String>,
     pub bundled_version: &'static str,
+    platform: Platform,
+    can_launch: bool,
 }
 
 pub fn state(path: &Path) -> Result<InstalledState> {
-    let root = vodka_folder(path)?;
-    validate_mod_paths(&root)?;
+    let target = find_target(path)?;
+    let root = &target.root;
+    validate_mod_paths(root)?;
     validate_path(&root.join(TRAINER), false)?;
     let installed = root.join(TRAINER).is_file();
     let version = if installed && validate_path(&root.join(INSTALLED_VERSION), false).is_ok() {
@@ -108,6 +171,8 @@ pub fn state(path: &Path) -> Result<InstalledState> {
         installed,
         version,
         bundled_version: VERSION,
+        platform: target.platform,
+        can_launch: target.launcher().is_some(),
     })
 }
 
@@ -292,7 +357,7 @@ pub fn latest_payload() -> Result<Vec<u8>> {
 }
 
 #[cfg(windows)]
-fn game_running(root: &Path) -> bool {
+fn game_running(target: &InstallTarget) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
@@ -326,9 +391,10 @@ fn game_running(root: &Path) -> bool {
                 .iter()
                 .position(|&c| c == 0)
                 .unwrap_or(entry.szExeFile.len());
-            if String::from_utf16_lossy(&entry.szExeFile[..length])
-                .eq_ignore_ascii_case("vodka.exe")
-            {
+            let name = String::from_utf16_lossy(&entry.szExeFile[..length]);
+            if let Some(engine) = target.engines().iter().find(|engine| {
+                engine.rsplit('/').next().is_some_and(|base| base.eq_ignore_ascii_case(&name))
+            }) {
                 let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, entry.th32ProcessID);
                 if handle.is_null() {
                     return true;
@@ -341,8 +407,9 @@ fn game_running(root: &Path) -> bool {
                 }
                 let process = PathBuf::from(String::from_utf16_lossy(&path[..length as usize]));
                 let same = process.canonicalize().ok().is_some_and(|p| {
-                    p.to_string_lossy()
-                        .eq_ignore_ascii_case(&root.join("vodka.exe").to_string_lossy())
+                    let expected = target.root.join(engine);
+                    p.to_string_lossy().replace('/', "\\")
+                        .eq_ignore_ascii_case(&expected.to_string_lossy().replace('/', "\\"))
                 });
                 if same {
                     return true;
@@ -355,17 +422,21 @@ fn game_running(root: &Path) -> bool {
 }
 
 #[cfg(not(windows))]
-fn game_running(_: &Path) -> bool {
+fn game_running(_: &InstallTarget) -> bool {
     false
 }
 
-pub(crate) fn ready_for_change(path: &Path) -> Result<PathBuf> {
-    let root = vodka_folder(path)?;
-    if game_running(&root) {
+fn checked_target(path: &Path) -> Result<InstallTarget> {
+    let target = find_target(path)?;
+    if game_running(&target) {
         return Err(SetupError::new("running"));
     }
-    validate_mod_paths(&root)?;
-    Ok(root)
+    validate_mod_paths(&target.root)?;
+    Ok(target)
+}
+
+pub(crate) fn ready_for_change(path: &Path) -> Result<PathBuf> {
+    Ok(checked_target(path)?.root)
 }
 
 struct Change {
@@ -434,17 +505,27 @@ fn rollback(changes: &[Change]) -> bool {
 pub fn install(path: &Path, payload: &[u8]) -> Result<String> {
     #[cfg(windows)]
     let _operation = OperationLock::acquire()?;
-    let root = ready_for_change(path)?;
+    let target = checked_target(path)?;
+    let root = &target.root;
     let mut archive = archive(payload)?;
     let version = package_version(&mut archive)?;
     let staging = tempfile::Builder::new()
         .prefix(".vice-setup-")
-        .tempdir_in(&root)
+        .tempdir_in(root)
         .map_err(io_error)?;
     let mut files = Vec::new();
     for (name, preserve) in FILES {
+        let destination = if name == "xinput1_4.dll" {
+            match target.platform {
+                Platform::Vodka => name,
+                Platform::Larp => "bin/xinput1_4.dll",
+                Platform::LarpMoreBetter => continue,
+            }
+        } else {
+            name
+        };
         files.push((
-            name,
+            destination,
             preserve,
             read_entry(&mut archive, name, MAX_PAYLOAD_BYTES)?,
         ));
@@ -512,11 +593,11 @@ pub fn uninstall(path: &Path) -> Result<bool> {
 pub fn launch(path: &Path) -> Result<()> {
     #[cfg(windows)]
     let _operation = OperationLock::acquire()?;
-    let root = ready_for_change(path)?;
-    let exe = root.join("vodka.exe");
+    let target = checked_target(path)?;
+    let exe = target.launcher().ok_or_else(|| SetupError::new("launch"))?;
     validate_path(&exe, false)?;
     std::process::Command::new(exe)
-        .current_dir(root)
+        .current_dir(target.root)
         .spawn()
         .map_err(|error| SetupError::detail("launch", error))?;
     Ok(())

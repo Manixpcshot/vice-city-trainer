@@ -29,6 +29,7 @@ struct MenuFrame {
     armory: *const Armory,
     subpage: *const c_char,
     status: *const c_char,
+    menu_key: *const c_char,
     selected_tab: usize,
     selected_row: usize,
     scale: f32,
@@ -295,7 +296,7 @@ unsafe extern "C" fn vice_f8_draw(frame: *const MenuFrame, host: *const MenuHost
         canvas.label(frame.subpage, INSET + 0.015, 0.048, title_width, 0.016, ACCENT, Start);
     }
     canvas.rect(WIDTH - INSET - KEY_WIDTH, 0.025, KEY_WIDTH, 0.032, TILE);
-    canvas.label(c"F8".as_ptr(), WIDTH - INSET - KEY_WIDTH / 2.0, 0.032, KEY_WIDTH - 0.008, 0.016, WHITE, Center);
+    canvas.label(frame.menu_key, WIDTH - INSET - KEY_WIDTH / 2.0, 0.032, KEY_WIDTH - 0.008, 0.016, WHITE, Center);
     canvas.rect(INSET, 0.088, INNER, 0.001, BORDER);
 
     canvas.rect(INSET, LIST_TOP - 0.005, RAIL_WIDTH, footer - LIST_TOP - 0.002, RAIL);

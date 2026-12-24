@@ -29,6 +29,7 @@ struct F8MenuFrame {
     const F8Armory* armory; // null for a regular page
     const char* subpage; // null for a top-level page
     const char* status; // null when idle
+    const char* menuKey;
     size_t selectedTab;
     size_t selectedRow;
     float scale;
