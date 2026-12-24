@@ -661,7 +661,8 @@ bool canDress(std::string* why = nullptr);
 bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why = nullptr);
 bool remove(const Ped& p, const std::vector<uint32_t>& categories, std::string* why = nullptr);
 StripResult plan(const std::vector<uint32_t>& categories, bool bodyKnown = false);  // what would come off (requested, base, leftOn): no game calls
-StripResult strip(const Ped& p, bool bodyKnown = false);              // worker fiber (waits ~4 s): every clothing category off, then checked
+enum class StripMode { All, KeepUnderlayers };
+StripResult strip(const Ped& p, bool bodyKnown = false, StripMode mode = StripMode::All);
 // One piece onto any ped (0.10.0, GitHub issue #1): the game's 12-byte item key for that ped's body, loaded, then put on.
 struct PieceKey { uint64_t lo = 0; uint32_t hi = 0; int gender = -1; };
 bool canWear(std::string* why = nullptr);

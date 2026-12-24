@@ -36,6 +36,7 @@
 //    a piece of the look back on them (a load of a save made in it, a safe house) comes off again. Every step and every
 //    piece is in ViceHook.log ("way back: ...").
 #include "kerosene.h"
+#include "lucia_looks.h"
 
 #include <algorithm>
 
@@ -65,8 +66,15 @@ uint64_t g_undressedLook = 0;
 double g_nextStrip = 0.0;
 int g_stripFailures = 0;
 uint64_t mandyKey() {
-    static const uint64_t key = util::modelKey("cs_mandy");
+    static const uint64_t key = util::modelKey(luciaLooks::mandy.model);
     return key;
+}
+
+bool allowedLuciaLook(uint64_t model) {
+    if (!model) return false;
+    if (model == mandyKey()) return true;
+    return std::any_of(std::begin(luciaLooks::choices), std::end(luciaLooks::choices),
+        [model](const luciaLooks::Choice& choice) { return model == util::modelKey(choice.model); });
 }
 
 // The way back, per lead (0 Lucia, 1 Jason): see the file's notes.
@@ -634,7 +642,7 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
 
 // Worker fiber: put character w's look on p. quiet: the watcher's put-backs (logged, not announced).
 bool apply(int w, const Ped& p, bool quiet) {
-    if (w != 0 || !g_st[0].on || g_st[0].model != mandyKey() || who(p) != 0 || game::me() != p)
+    if (w != 0 || !g_st[0].on || !allowedLuciaLook(g_st[0].model) || who(p) != 0 || game::me() != p)
         return false;
     g_applying = true;
     std::string why;
@@ -805,7 +813,7 @@ bool restoreAppearance(int w, std::string* why, RestoreMode mode) {
     const auto donorModel = [&] {
         const uint64_t model = game::modelOf(p);
         return model && (model == g_st[w].model || model == util::modelKey("cs_raul") ||
-            model == util::modelKey("cs_vicki") || model == util::modelKey("cs_mandy"));
+            model == util::modelKey("cs_vicki") || allowedLuciaLook(model));
     };
     const bool knownHead = std::any_of(identity.begin(), identity.end(), isHead);
     const auto originalHead = [&] {
@@ -970,7 +978,7 @@ bool repairCheckpointLook(const Ped& p, std::string* why) {
 
     const uint64_t model = game::modelOf(p);
     if (!model || model == g_st[w].model || model == util::modelKey("cs_raul") ||
-        model == util::modelKey("cs_vicki") || model == util::modelKey("cs_mandy")) {
+        model == util::modelKey("cs_vicki") || allowedLuciaLook(model)) {
         if (why) *why = "The story body needs a manual rebuild";
         return false;
     }
@@ -1114,13 +1122,13 @@ bool repairJasonAppearance(std::string* why) {
     return restoreAppearance(1, why, RestoreMode::FullReset);
 }
 
-// Apply Mandy to the active Lucia. The worker never changes story control.
+// Apply a supported donor look to the active Lucia without switching story control.
 int start(uint64_t model, int index, std::string* why) {
     load();
     const Ped me = game::me();
     constexpr int w = 0;
-    if (model != mandyKey() || who(me) != w || game::transformed()) {
-        if (why) *why = "Mandy is available while playing as Lucia";
+    if (!allowedLuciaLook(model) || who(me) != w || game::transformed()) {
+        if (why) *why = "Play as Lucia first";
         return -1;
     }
     if (g_back[w].recoveryPending || !metaped::renderableStoryAppearance(me)) {
@@ -1130,7 +1138,7 @@ int start(uint64_t model, int index, std::string* why) {
     std::string reason;
     const int count = looks::countOf(me, model, &reason);
     if (count <= 0) {
-        if (why) *why = count < 0 ? reason : "Mandy's look could not be loaded";
+        if (why) *why = count < 0 ? reason : "Could not apply this appearance";
         return 0;
     }
 
@@ -1151,7 +1159,7 @@ int start(uint64_t model, int index, std::string* why) {
     if (!apply(w, me, false)) {
         if (g_st[w].on) g_st[w] = before;
         save();
-        if (why) *why = "Mandy's look could not be loaded";
+        if (why) *why = "Could not apply this appearance";
         return 0;
     }
     save();

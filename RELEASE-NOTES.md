@@ -1,3 +1,13 @@
+## 0.10.24
+
+- Find three new club looks under F8 → Outfit → Character Appearance Tools while playing as Lucia.
+- Club Dancer · Minimal removes outer clothing and accessories when the game confirms underwear or swimwear is present.
+
+## ۰٫۱۰٫۲۴
+
+- هنگام بازی با لوسیا، سه ظاهر جدید کلاب در ابزارهای ظاهر شخصیت در تب پوشش F8 در دسترس است.
+- پوشش مینیمال رقصندهٔ کلاب، لباس‌های رویی و اکسسوری‌ها را در صورت تأیید لباس زیر یا مایو برمی‌دارد.
+
 ## 0.10.23
 
 - Registered boats spawn on open water. The garage explains how to fill an empty favorites list and when Spawn Again becomes available.

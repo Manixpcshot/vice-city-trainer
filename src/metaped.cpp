@@ -876,8 +876,24 @@ StripResult plan(const std::vector<uint32_t>& before, bool bodyKnown) {
     return r;
 }
 
-// Worker fiber (waits): take off every clothing category the ped has, check it a few times, report.
-StripResult strip(const Ped& p, bool bodyKnown) {
+static unsigned underlayerMask(uint32_t category) {
+    switch (category) {
+    case 0xA997270Cu: case 0x05028601u: case 0xF8B760F6u: return 1; // Bras
+    case 0x768BC00Au: case 0x3E3E663Eu: case 0xC78A7E1Bu: return 2; // Underwear
+    case 0x1FA32872u: case 0x12E116B2u: case 0xDBF778A1u: return 3; // Swimwear
+    case 0xB26E035Du: case 0x156C4292u: case 0x8BE5B104u: return 4; // Lingerie of unknown coverage
+    default: return 0;
+    }
+}
+
+static bool hasUnderlayers(const std::vector<uint32_t>& categories) {
+    unsigned mask = 0;
+    for (uint32_t category : categories) mask |= underlayerMask(category);
+    return (mask & 3) == 3;
+}
+
+// Worker fiber: remove the chosen clothing categories and check what stayed off.
+StripResult strip(const Ped& p, bool bodyKnown, StripMode mode) {
     std::vector<uint32_t> before;
     std::string why;
     if (!read(p, &before, &why)) {
@@ -886,6 +902,16 @@ StripResult strip(const Ped& p, bool bodyKnown) {
         return f;
     }
     StripResult r = plan(before, bodyKnown);
+    const bool keepUnderlayers = mode == StripMode::KeepUnderlayers;
+    if (keepUnderlayers) {
+        if (!r.base || !hasUnderlayers(before)) {
+            r.requested.clear();
+            r.why = "This look has no verified underwear or swimwear layers";
+            return r;
+        }
+        r.requested.erase(std::remove_if(r.requested.begin(), r.requested.end(),
+            [](uint32_t category) { return underlayerMask(category) != 0; }), r.requested.end());
+    }
     if (r.requested.empty()) {
         r.ok = true;
         return r;
@@ -909,7 +935,8 @@ StripResult strip(const Ped& p, bool bodyKnown) {
     for (uint32_t c : r.requested) (has(now, c) ? r.returned : r.removed).push_back(c);
     r.baseKept = !r.base || hasBody(now);
     if (r.bodyAssumed) util::log("metaped: stripped without body layers listed; now %zu components: %s", now.size(), list(now).c_str());
-    r.ok = true;
+    r.ok = !keepUnderlayers || hasUnderlayers(now);
+    if (!r.ok) r.why = "Could not verify the outfit change";
     return r;
 }
 

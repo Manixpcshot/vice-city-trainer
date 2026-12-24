@@ -1,6 +1,7 @@
 #define NOMINMAX
 #include "kerosene.h"
 #include "f8_menu.h"
+#include "lucia_looks.h"
 #include "trainer_locale.h"
 #include "story_saves.h"
 
@@ -29,7 +30,7 @@ enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
     SpawnCar, SpawnSport, SpawnService, SpawnBoat, Garage, SpawnFavorite, SpawnLastGarageVehicle, ToggleFavorite,
     Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe,
-    AppearanceTools, WearMandy, NakedMandy, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves, StoryBrowse, StoryQueue, StorySources, StoryResult, NakedLucia, Aircraft, SpawnHelicopter, SpawnPlane, SpawnMilitaryAircraft, SpawnMotorcycle, AddCash
+    AppearanceTools, WearMandy, NakedMandy, WearLuciaLook, MinimalDancer, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves, StoryBrowse, StoryQueue, StorySources, StoryResult, NakedLucia, Aircraft, SpawnHelicopter, SpawnPlane, SpawnMilitaryAircraft, SpawnMotorcycle, AddCash
 };
 
 struct Row { Option id; const char* title; const char* detail; };
@@ -81,6 +82,8 @@ constexpr Row outfitOffRows[] = {
 constexpr Row outfitRows[] = {
     appearanceToggle,
     {Option::WearMandy, "Mandy", "Keep Lucia as the story character"},
+    {Option::WearLuciaLook, "Lucia's Looks", "Pick a club look with left / right"},
+    {Option::MinimalDancer, "Club Dancer · Minimal", "Keep underwear or swimwear"},
     {Option::NakedMandy, "Naked Mandy", "Remove clothing and keep Mandy's look"},
     {Option::NakedLucia, "Naked Lucia", "Remove clothing from the original Lucia"},
     {Option::FixGame, "Restore Game", "Restore Jason and Lucia, keep money"}
@@ -309,6 +312,7 @@ struct MenuState {
     bool fitnessLoaded = false;
     bool busy = false;
     bool appearanceTools = false;
+    int luciaLook = 0;
     Option repairPending = Option::None;
     std::string status;
     ULONGLONG statusUntil = 0;
@@ -495,6 +499,9 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
         } else if (option == Option::SpawnFavorite && menu.favoriteVehicles.size() > 1) {
             const int count = static_cast<int>(menu.favoriteVehicles.size());
             menu.selectedFavorite = (menu.selectedFavorite + step + count) % count;
+        } else if (option == Option::WearLuciaLook) {
+            constexpr int count = std::size(luciaLooks::choices);
+            menu.luciaLook = (menu.luciaLook + step + count) % count;
         } else if (option == Option::AddCash) {
             const int count = std::size(cashAmounts);
             menu.cashAmount = (menu.cashAmount + step + count) % count;
@@ -545,6 +552,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
                 menu.pendingValue = selectedGarageVehicle(option);
             else if (vehicle >= 0) menu.pendingValue = menu.selectedVehicles[vehicle];
             else if (option == Option::AddCash) menu.pendingValue = menu.cashAmount;
+            else if (option == Option::WearLuciaLook) menu.pendingValue = menu.luciaLook;
             else if (air >= 0) menu.pendingValue = menu.selectedAircraft[air];
             else if (profile) menu.pendingValue = menu.profile[who];
             else if (option == Option::BuckMe) menu.pendingValue = menu.checkingTier;
@@ -1190,14 +1198,16 @@ void adjustFitness(int index, int value) {
     else report(util::fmt("%s: %d/%d ranks set; phone level unconfirmed", spec.name, matched, spec.count));
 }
 
-void applyMandy(const Ped& ped, bool undress) {
+void applyLuciaLook(const Ped& ped, const luciaLooks::Choice& choice, Option mode) {
     const uint32_t current = activeStoryCharacter();
     if (current ? current != luciaRecord : !controlsStory(ped, luciaRecord)) {
         report(util::fmt(tr("Play as %s first"), tr("Lucia")));
         return;
     }
     if (jobs::busy()) { report("A wardrobe job is still running"); return; }
-    const auto donor = util::modelKey("cs_mandy");
+    if (game::npcSwitchBlocked()) { report("Enter free roam first"); return; }
+    const auto donor = util::modelKey(choice.model);
+    const bool undress = mode == Option::NakedMandy;
     const bool active = wearlook::active() && wearlook::model() == donor;
     if (!active || !undress) {
         if (!undress) wearlook::clearUndressed();
@@ -1212,8 +1222,23 @@ void applyMandy(const Ped& ped, bool undress) {
         std::string status;
         wearlook::undress(donor, &status);
         report(status);
+    } else if (mode == Option::MinimalDancer) {
+        const auto required = metaped::appearanceMask(ped);
+        const auto result = metaped::strip(ped, false, metaped::StripMode::KeepUnderlayers);
+        if (game::me() != ped) {
+            report("Clothing change interrupted");
+        } else if (!result.requested.empty() && (!result.ok || !result.baseKept ||
+                   !metaped::stableAppearance(ped, required))) {
+            std::string reason;
+            if (wearlook::restoreCurrentLook(&reason, true)) report("Restored Lucia's look");
+            else report("Use Fix Game to restore Lucia's look");
+        } else if (!result.ok) {
+            report(result.why);
+        } else {
+            report(result.returned.empty() ? "Minimal club outfit applied" : "Some clothing stayed on");
+        }
     } else {
-        report(util::fmt(tr("%s's look applied to %s"), tr("Mandy"), tr("Lucia")));
+        report(util::fmt(tr("%s's look applied to %s"), tr(choice.label), tr("Lucia")));
     }
 }
 
@@ -1511,6 +1536,7 @@ void perform(Option option, int choice, const Ped& ped) {
     default: break;
     }
     if (!menu.appearanceTools && (option == Option::WearMandy || option == Option::NakedMandy ||
+                                  option == Option::WearLuciaLook || option == Option::MinimalDancer ||
                                   option == Option::NakedLucia)) return;
     const bool garageSpawn = option == Option::SpawnSport || option == Option::SpawnBoat ||
         option == Option::SpawnFavorite || option == Option::SpawnLastGarageVehicle;
@@ -1561,7 +1587,14 @@ void perform(Option option, int choice, const Ped& ped) {
     case Option::NakedLucia: stripLucia(ped); break;
     case Option::WearMandy:
     case Option::NakedMandy:
-        applyMandy(ped, option == Option::NakedMandy);
+        applyLuciaLook(ped, luciaLooks::mandy, option);
+        break;
+    case Option::WearLuciaLook:
+        if (choice >= 0 && choice < static_cast<int>(std::size(luciaLooks::choices)))
+            applyLuciaLook(ped, luciaLooks::choices[choice], option);
+        break;
+    case Option::MinimalDancer:
+        applyLuciaLook(ped, luciaLooks::clubDancer, option);
         break;
     case Option::WantedLevel:
     case Option::WantedLock: {
@@ -1688,7 +1721,8 @@ std::string rowValue(Option option) {
     case Option::Stamina: return menu.staminaOn ? "ON" : "OFF";
     case Option::Cash: return menu.cashOn ? "ON" : "OFF";
     case Option::AddCash: return cashLabels[menu.cashAmount];
-    case Option::WearMandy: return wearlook::active() ? "ON" : "OFF";
+    case Option::WearMandy: return wearlook::model() == util::modelKey(luciaLooks::mandy.model) ? "ON" : "OFF";
+    case Option::WearLuciaLook: return luciaLooks::choices[menu.luciaLook].label;
     case Option::NakedMandy: return wearlook::undressed(util::modelKey("cs_mandy")) ? "ON" : "OFF";
     case Option::VehicleGod: return menu.vehicleOn ? "ON" : "OFF";
     case Option::BuckMe: return checkingLabels[menu.checkingTier];
@@ -1869,8 +1903,8 @@ void interfaceScript() {
         menu.animate = animationsEnabled != FALSE;
     }
     models::load();
-    util::log("Vodka Trainer 0.10.23: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.23: F8");
+    util::log("Vodka Trainer 0.10.24: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.24: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {
