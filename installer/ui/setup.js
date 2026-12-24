@@ -9,7 +9,8 @@ const translations = {
     offline: "Offline", offlineInfo: "Install the bundled version.",
     online: "Online", onlineInfo: "Download the latest release from GitHub.",
     removeInfo: "Your saves, trainer settings and shared mod loader stay in place.",
-    confirm: "I want to uninstall Vice City Trainer.", choose: "Choose the VODKA, LARP or LARP More Better folder.",
+    confirm: "I want to uninstall Vice City Trainer.", choose: "Choose the VIctory, VODKA, LARP or LARP More Better folder.",
+    playVictory: "Open VIctory launcher",
     installed: "Installed", missing: "Trainer is not installed.", checking: "Checking folder…",
     workingOffline: "Installing the bundled version…",
     workingOnline: "Downloading and verifying the latest release…",
@@ -18,7 +19,7 @@ const translations = {
     launching: "Starting the game launcher…", launched: "Launcher started.", launchedWithTrainer: "Launcher started. In the game, press {key}.",
     legacy: "Installed · version unknown",
     errors: {
-      folder: "Choose the VODKA, LARP or LARP More Better folder.",
+      folder: "Choose the VIctory, VODKA, LARP or LARP More Better folder.",
       running: "Close the game before installing or uninstalling.",
       launchRunning: "The game is already running.",
       launch: "The launcher could not start from this folder.",
@@ -40,7 +41,8 @@ const translations = {
     offline: "آفلاین", offlineInfo: "نصب نسخهٔ همراه اینستالر",
     online: "آنلاین", onlineInfo: "دریافت آخرین نسخه از گیت‌هاب",
     removeInfo: "سیوها، تنظیمات ترینر و لودر مشترک مودها حفظ می‌شوند.",
-    confirm: "می‌خواهم ترینر وایس سیتی را حذف کنم.", choose: "پوشهٔ ودکا، لارپ یا لارپ مور بتر را انتخاب کنید.",
+    confirm: "می‌خواهم ترینر وایس سیتی را حذف کنم.", choose: "پوشهٔ ویکتوری، ودکا، لارپ یا لارپ مور بتر را انتخاب کنید.",
+    playVictory: "باز کردن لانچر ویکتوری",
     installed: "نسخهٔ نصب‌شده", missing: "ترینر نصب نشده است.", checking: "در حال بررسی پوشه…",
     workingOffline: "در حال نصب نسخهٔ همراه اینستالر…",
     workingOnline: "در حال دانلود و بررسی آخرین نسخه…",
@@ -49,7 +51,7 @@ const translations = {
     launching: "در حال باز کردن لانچر…", launched: "لانچر باز شد.", launchedWithTrainer: "لانچر باز شد. داخل بازی {key} را بزنید.",
     legacy: "مود نصب است، نسخه مشخص نیست.",
     errors: {
-      folder: "پوشهٔ ودکا، لارپ یا لارپ مور بتر را انتخاب کنید.",
+      folder: "پوشهٔ ویکتوری، ودکا، لارپ یا لارپ مور بتر را انتخاب کنید.",
       running: "پیش از نصب یا حذف، بازی را ببندید.",
       launchRunning: "بازی در حال اجراست.",
       launch: "لانچر از این پوشه باز نشد.",
@@ -78,7 +80,8 @@ const removeInfo = document.querySelector("#remove-info");
 const buildNumber = document.querySelector("#build-number");
 const actionButtons = [...document.querySelectorAll(".switch button")];
 const languageButtons = [...document.querySelectorAll(".language")];
-const platforms = { vodka: "VODKA", larp: "LARP", larp_more_better: "LARP More Better" };
+const platforms = { victory: "VIctory", vodka: "VODKA", larp: "LARP", larp_more_better: "LARP More Better" };
+const menuKeys = { victory: "F7", vodka: "F8", larp: "F4", larp_more_better: "F4" };
 
 function preference(key) {
   try { return localStorage.getItem(`setup.${key}`); } catch { return null; }
@@ -120,7 +123,7 @@ function primaryAction(bundledVersion) {
 
 function show(element, message) {
   const copy = translations[language];
-  const key = folder?.platform && folder.platform !== "vodka" ? "F4" : "F8";
+  const key = menuKeys[folder?.platform] ?? "F8";
   const messageText = !message ? "" : message.error ? copy.errors[message.key] ?? copy.errors.io : copy[message.key];
   const platform = element === state && platforms[folder?.platform];
   element.textContent = platform ? `${platform} · ${messageText}` : messageText.replace("{key}", key);
@@ -154,6 +157,7 @@ function render() {
   submit.disabled = busy || !folder || (removing && (!folder.installed || !confirmRemoval.checked));
   play.disabled = busy || !folder?.canLaunch;
   play.hidden = removing || folder?.canLaunch === false;
+  play.textContent = folder?.platform === "victory" ? copy.playVictory : copy.play;
   submit.dataset.action = action;
   const bundledVersion = folder?.bundledVersion ?? setupVersion;
   submit.textContent = copy[primaryAction(bundledVersion)];

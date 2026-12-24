@@ -186,10 +186,7 @@ fn source_pair(path: &Path, id: usize) -> Result<(Vec<u8>, Vec<u8>)> {
 }
 
 fn destination(root: &Path, custom: Option<&Path>) -> Result<PathBuf> {
-    let data = std::env::var_os("LARP_DATA_DIR").filter(|p| !p.is_empty())
-        .map(PathBuf::from).unwrap_or_else(|| root.join("data"));
-    let store = data.join("7952987A").join("saves");
-    let problem = || SetupError::detail("save_profile", "Choose the VODKA save-profile folder");
+    let problem = || SetupError::detail("save_profile", "Choose the game's save-profile folder");
     if let Some(path) = custom {
         for component in path.ancestors().take(6) {
             packages::validate_path(component, true)?;
@@ -203,6 +200,8 @@ fn destination(root: &Path, custom: Option<&Path>) -> Result<PathBuf> {
         }
         return Ok(path.to_owned());
     }
+    let data = packages::default_save_data(root)?;
+    let store = data.join("7952987A").join("saves");
     for dir in [&data, &data.join("7952987A"), &store] {
         packages::validate_path(dir, true)?;
     }

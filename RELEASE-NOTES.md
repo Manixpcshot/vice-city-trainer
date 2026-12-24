@@ -1,3 +1,13 @@
+## 0.10.28
+
+- Both installers recognize VIctory and install to its per-user mods folder. Setup can open an existing VIctory launcher.
+- Press F7 to open the trainer in VIctory or hold R3 to open with a controller.
+
+## ۰٫۱۰٫۲۸
+
+- هر دو اینستالر VIctory را تشخیص می‌دهند و ترینر را در پوشهٔ مودهای کاربر نصب می‌کنند. ستاپ می‌تواند لانچر نصب‌شدهٔ VIctory را هم باز کند.
+- در VIctory با F7 یا نگه‌داشتن R3 منوی ترینر باز می‌شود.
+
 ## 0.10.27
 
 - Both installers recognize VODKA, LARP, and LARP More Better. Setup uses the loader location appropriate to each runner.

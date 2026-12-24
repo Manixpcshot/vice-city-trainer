@@ -2,14 +2,16 @@
 
 [English](README.md) · [ریلیزها](https://github.com/Manixpcshot/vice-city-trainer/releases)
 
-ترینر بخش داستانی آفلاین GTA VI برای ویندوز ۶۴ بیتی و اجراکننده‌های VODKA، LARP و LARP More Better. بیلد هدف بازی Xbox Series 1.0.2.1 است.
+ترینر بخش داستانی آفلاین GTA VI برای ویندوز ۶۴ بیتی و اجراکننده‌های VIctory، VODKA، LARP و LARP More Better. بیلد هدف بازی Xbox Series 1.0.2.1 است.
 
 ## نصب و حذف
 
 1. فایل `ViceCityTrainer-Setup-<version>.exe` را از ریلیزها بگیر.
 2. بازی را ببند و پوشهٔ اجراکننده را انتخاب کن.
 3. **نصب مود** را انتخاب کن. حالت **آفلاین** نسخهٔ داخل ستاپ را نصب می‌کند. حالت **آنلاین** آخرین بستهٔ منتشرشده را از این مخزن می‌گیرد و صحت آن را با SHA-256 بررسی می‌کند.
-4. بازی را اجرا کن. برای ودکا **F8** و برای LARP یا LARP More Better **F4** بزن. وقتی منو باز است با **L** بین فارسی و انگلیسی جابه‌جا شو.
+4. بازی را اجرا کن. برای VIctory **F7**، برای ودکا **F8** و برای هر دو نسخهٔ LARP **F4** بزن. وقتی منو باز است با **L** بین فارسی و انگلیسی جابه‌جا شو.
+
+برای VIctory، پوشهٔ دارای `victory.exe` یا `victory-launcher.exe` را انتخاب کن. ترینر در `%LOCALAPPDATA%\victory\mods` نصب می‌شود. اگر `victory-launcher.exe` داخل پوشه باشد، گزینهٔ **باز کردن لانچر ویکتوری** نمایش داده می‌شود. [مسیر مودهای VIctory](https://github.com/ACDevkit/Kerosene/blob/main/release/INSTALL.txt)
 
 همین اینستالر برای LARP و LARP More Better هم کار می‌کند. پوشهٔ اصلی اجراکننده را انتخاب کن، یعنی پوشه‌ای که `bin/larp.exe` داخلش است. اگر `larp-launcher.exe` وجود داشته باشد، دکمهٔ **اجرای بازی** آن را باز می‌کند. [راهنمای ساختار نصب](https://github.com/ACDevkit/Kerosene/blob/main/release/INSTALL-larp.txt)
 

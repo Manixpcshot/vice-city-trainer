@@ -216,7 +216,7 @@ inline const char* translated(const char* text, bool persian) {
         {u8"Hold ← Back", u8"نگه‌داشتن ← بازگشت"}, {u8"Hold ← → Tabs", u8"نگه‌داشتن ← → تب"},
         {u8"A / ×  Add", u8"A / × افزودن"}, {u8"A / ×  Apply", u8"A / × اعمال"},
         {u8"B / ○  Close", u8"B / ○ بستن"},
-        {u8"Vice City Trainer 0.10.27 · %s / Hold %s", u8"ترینر وایس‌سیتی 0.10.27 · %s یا نگه‌داشتن %s"},
+        {u8"Vice City Trainer 0.10.28 · %s / Hold %s", u8"ترینر وایس‌سیتی 0.10.28 · %s یا نگه‌داشتن %s"},
         {u8"Hold A / × to favorite", u8"A / × را برای علاقه‌مندی نگه دار"},
         {u8"Open water · hold A / × to favorite", u8"آب باز، علاقه‌مندی با نگه‌داشتن A / ×"},
         {u8"Hold A / × to remove", u8"A / × را برای حذف نگه دار"},

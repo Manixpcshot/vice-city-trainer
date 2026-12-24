@@ -2,14 +2,16 @@
 
 [فارسی](README.fa.md) · [Releases](https://github.com/Manixpcshot/vice-city-trainer/releases)
 
-A Windows x64 trainer for GTA VI offline Story Mode through VODKA, LARP, and LARP More Better. Built for the Xbox Series game build 1.0.2.1.
+A Windows x64 trainer for GTA VI offline Story Mode through VIctory, VODKA, LARP, and LARP More Better. Built for the Xbox Series game build 1.0.2.1.
 
 ## Install or uninstall
 
 1. Download `ViceCityTrainer-Setup-<version>.exe` from Releases.
 2. Close the game and choose the runner folder. Select the folder containing `vodka.exe` for VODKA, or the folder with `bin/larp.exe` for LARP and LARP More Better.
 3. Choose **Install mod**. **Offline** uses the trainer version embedded in the EXE. **Online** downloads the latest published payload from this repository and verifies its SHA-256 checksum.
-4. Start the game and press **F8** in VODKA or **F4** in either LARP build. Press **L** while the menu is open to switch between English and Persian.
+4. Start the game and press **F7** in VIctory, **F8** in VODKA, or **F4** in either LARP build. Press **L** while the menu is open to switch between English and Persian.
+
+For VIctory, select the folder containing `victory.exe` or `victory-launcher.exe`. Setup installs the trainer in `%LOCALAPPDATA%\victory\mods`. **Open VIctory launcher** appears if the selected folder contains `victory-launcher.exe`. [VIctory mod directory](https://github.com/ACDevkit/Kerosene/blob/main/release/INSTALL.txt)
 
 LARP More Better uses its own mod loader. Setup adds ViceHook and the trainer to `mods`. For plain LARP, it also installs the shared loader in `bin` if it is missing. The **Launch game** button can open the LARP launcher when `larp-launcher.exe` is present. Otherwise, start LARP as usual. [Upstream loader layout](https://github.com/ACDevkit/Kerosene/blob/main/release/INSTALL-larp.txt)
 

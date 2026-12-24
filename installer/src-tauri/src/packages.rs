@@ -56,9 +56,11 @@ enum Platform {
     Vodka,
     Larp,
     LarpMoreBetter,
+    Victory,
 }
 
 const LARP_ENGINES: [&str; 2] = ["bin/larp.exe", "bin/larp-znver5.exe"];
+const VICTORY_PROGRAMS: [&str; 3] = ["victory.exe", "foxhound.exe", "OceanDrive.exe"];
 
 struct InstallTarget {
     root: PathBuf,
@@ -67,12 +69,31 @@ struct InstallTarget {
 
 impl InstallTarget {
     fn engines(&self) -> &[&str] {
-        if self.platform == Platform::Vodka { &["vodka.exe"] } else { &LARP_ENGINES }
+        match self.platform {
+            Platform::Vodka => &["vodka.exe"],
+            Platform::Victory => &VICTORY_PROGRAMS,
+            _ => &LARP_ENGINES,
+        }
     }
 
     fn launcher(&self) -> Option<PathBuf> {
-        let path = self.root.join(if self.platform == Platform::Vodka { "vodka.exe" } else { "larp-launcher.exe" });
+        let path = self.root.join(match self.platform {
+            Platform::Vodka => "vodka.exe",
+            Platform::Victory => "victory-launcher.exe",
+            _ => "larp-launcher.exe",
+        });
         path.is_file().then_some(path)
+    }
+
+    fn data_root(&self) -> Result<PathBuf> {
+        if self.platform != Platform::Victory {
+            return Ok(self.root.clone());
+        }
+        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+            .filter(|path| path.is_absolute()).ok_or_else(|| SetupError::new("io"))?;
+        let root = local.canonicalize().map_err(io_error)?.join("victory");
+        validate_path(&root, true)?;
+        Ok(root)
     }
 }
 
@@ -84,6 +105,13 @@ fn find_target(path: &Path) -> Result<InstallTarget> {
     if root.join("vodka.exe").is_file() {
         validate_path(&root.join("vodka.exe"), false)?;
         return Ok(InstallTarget { root, platform: Platform::Vodka });
+    }
+    for name in ["victory.exe", "victory-launcher.exe"] {
+        let executable = root.join(name);
+        if executable.is_file() {
+            validate_path(&executable, false)?;
+            return Ok(InstallTarget { root, platform: Platform::Victory });
+        }
     }
     if root.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.eq_ignore_ascii_case("bin")) {
         root.pop();
@@ -116,6 +144,15 @@ fn find_target(path: &Path) -> Result<InstallTarget> {
 
 pub fn game_folder(path: &Path) -> Result<PathBuf> {
     Ok(find_target(path)?.root)
+}
+
+pub(crate) fn default_save_data(path: &Path) -> Result<PathBuf> {
+    let target = find_target(path)?;
+    let variable = if target.platform == Platform::Victory { "VICTORY_DATA_DIR" } else { "LARP_DATA_DIR" };
+    if let Some(data) = std::env::var_os(variable).filter(|value| !value.is_empty()) {
+        return Ok(PathBuf::from(data));
+    }
+    Ok(target.data_root()?.join("data"))
 }
 
 #[cfg(windows)]
@@ -158,8 +195,8 @@ pub struct InstalledState {
 
 pub fn state(path: &Path) -> Result<InstalledState> {
     let target = find_target(path)?;
-    let root = &target.root;
-    validate_mod_paths(root)?;
+    let root = target.data_root()?;
+    validate_mod_paths(&root)?;
     validate_path(&root.join(TRAINER), false)?;
     let installed = root.join(TRAINER).is_file();
     let version = if installed && validate_path(&root.join(INSTALLED_VERSION), false).is_ok() {
@@ -395,6 +432,10 @@ fn game_running(target: &InstallTarget) -> bool {
             if let Some(engine) = target.engines().iter().find(|engine| {
                 engine.rsplit('/').next().is_some_and(|base| base.eq_ignore_ascii_case(&name))
             }) {
+                // These runners all load from the same per-user mods directory.
+                if target.platform == Platform::Victory {
+                    return true;
+                }
                 let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, entry.th32ProcessID);
                 if handle.is_null() {
                     return true;
@@ -431,7 +472,7 @@ fn checked_target(path: &Path) -> Result<InstallTarget> {
     if game_running(&target) {
         return Err(SetupError::new("running"));
     }
-    validate_mod_paths(&target.root)?;
+    validate_mod_paths(&target.data_root()?)?;
     Ok(target)
 }
 
@@ -506,12 +547,13 @@ pub fn install(path: &Path, payload: &[u8]) -> Result<String> {
     #[cfg(windows)]
     let _operation = OperationLock::acquire()?;
     let target = checked_target(path)?;
-    let root = &target.root;
+    let root = target.data_root()?;
     let mut archive = archive(payload)?;
     let version = package_version(&mut archive)?;
+    fs::create_dir_all(&root).map_err(io_error)?;
     let staging = tempfile::Builder::new()
         .prefix(".vice-setup-")
-        .tempdir_in(root)
+        .tempdir_in(&root)
         .map_err(io_error)?;
     let mut files = Vec::new();
     for (name, preserve) in FILES {
@@ -519,7 +561,7 @@ pub fn install(path: &Path, payload: &[u8]) -> Result<String> {
             match target.platform {
                 Platform::Vodka => name,
                 Platform::Larp => "bin/xinput1_4.dll",
-                Platform::LarpMoreBetter => continue,
+                Platform::LarpMoreBetter | Platform::Victory => continue,
             }
         } else {
             name
@@ -576,7 +618,7 @@ pub fn install(path: &Path, payload: &[u8]) -> Result<String> {
 pub fn uninstall(path: &Path) -> Result<bool> {
     #[cfg(windows)]
     let _operation = OperationLock::acquire()?;
-    let root = ready_for_change(path)?;
+    let root = checked_target(path)?.data_root()?;
     let trainer = root.join(TRAINER);
     let version = root.join(INSTALLED_VERSION);
     validate_path(&trainer, false)?;

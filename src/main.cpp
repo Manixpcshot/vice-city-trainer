@@ -27,8 +27,21 @@ bool g_unloaded = false;
 
 namespace {
 
-DWORD menuKey() { return ui::layer() == ui::Layer::Larp ? VK_F4 : VK_F8; }
-const char* menuKeyLabel() { return menuKey() == VK_F4 ? "F4" : "F8"; }
+DWORD menuKey() {
+    switch (ui::layer()) {
+    case ui::Layer::Larp: return VK_F4;
+    case ui::Layer::Victory: return VK_F7;
+    default: return VK_F8;
+    }
+}
+
+const char* menuKeyLabel() {
+    switch (menuKey()) {
+    case VK_F4: return "F4";
+    case VK_F7: return "F7";
+    default: return "F8";
+    }
+}
 enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
     SpawnCar, SpawnSport, SpawnService, SpawnBoat, Garage, SpawnFavorite, SpawnLastGarageVehicle, ToggleFavorite,
@@ -1991,11 +2004,11 @@ void interfaceScript() {
         menu.animate = animationsEnabled != FALSE;
     }
     models::load();
-    util::log("Vice City Trainer 0.10.27: started. Press %s. Game build stamp: %u", menuKeyLabel(), getGameVersion());
+    util::log("Vice City Trainer 0.10.28: started. Press %s. Game build stamp: %u", menuKeyLabel(), getGameVersion());
     const auto welcome = openButton
-        ? util::fmt(tr("Vice City Trainer 0.10.27 · %s / Hold %s"), menuKeyLabel(),
+        ? util::fmt(tr("Vice City Trainer 0.10.28 · %s / Hold %s"), menuKeyLabel(),
             openButton == XINPUT_GAMEPAD_LEFT_THUMB ? "L3" : "R3")
-        : util::fmt("Vice City Trainer 0.10.27 · %s", menuKeyLabel());
+        : util::fmt("Vice City Trainer 0.10.28 · %s", menuKeyLabel());
     showNotification(welcome.c_str());
     for (;;) {
         updateReadiness(nextCheck);
