@@ -37,6 +37,7 @@ struct MenuFrame {
     header_art: i32,
     right_to_left: u8,
     supported: u8,
+    using_controller: u8,
 }
 
 #[repr(C)]
@@ -230,16 +231,20 @@ impl Canvas<'_> {
         self.rect(0.002, y, WIDTH - 0.004, FOOTER_HEIGHT - 0.002, RAIL);
         self.rect(INSET, y, INNER, 0.001, BORDER);
         let hint_y = y + 0.009;
-        self.label(c"Tab  Category".as_ptr(), INSET, hint_y, 0.123, 0.014, WHITE, Start);
+        let pad = frame.using_controller != 0;
+        let tabs = if pad && !frame.subpage.is_null() { c"Hold ← Back" }
+            else if pad { c"Hold ← → Tabs" } else { c"Tab  Category" };
+        self.label(tabs.as_ptr(), INSET, hint_y, 0.123, 0.014, WHITE, Start);
         self.label(c"↑ ↓  Select".as_ptr(), INSET + 0.127, hint_y, 0.123, 0.014, WHITE, Start);
         if has_armory || can_adjust {
             let hint = if has_armory { c"← →  Filter" } else { c"← →  Adjust" };
             self.label(hint.as_ptr(), INSET + 0.254, hint_y, 0.123, 0.014, WHITE, Start);
         }
-        let confirm = if has_armory { c"Enter  Add" } else { c"Enter  Apply" };
+        let confirm = if pad && has_armory { c"A / ×  Add" } else if pad { c"A / ×  Apply" }
+            else if has_armory { c"Enter  Add" } else { c"Enter  Apply" };
         let confirm_x = if has_armory || can_adjust { 0.381 } else { 0.254 };
         self.label(confirm.as_ptr(), INSET + confirm_x, hint_y, 0.123, 0.014, WHITE, Start);
-        let escape = if frame.subpage.is_null() { c"Esc  Close" } else { c"Esc  Back" };
+        let escape = if pad { c"B / ○  Close" } else if frame.subpage.is_null() { c"Esc  Close" } else { c"Esc  Back" };
         self.label(escape.as_ptr(), WIDTH - INSET, hint_y, 0.100, 0.014, WHITE, End);
         if !frame.status.is_null() {
             let color = if frame.supported != 0 { ACCENT } else { ALERT };

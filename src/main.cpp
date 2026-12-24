@@ -1,6 +1,7 @@
 #define NOMINMAX
 #include "kerosene.h"
 #include "f8_menu.h"
+#include "f8_pad.h"
 #include "lucia_looks.h"
 #include "trainer_locale.h"
 #include "story_saves.h"
@@ -18,6 +19,7 @@
 #include <tuple>
 
 #pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "xinput9_1_0.lib")
 
 HMODULE g_module = nullptr;
 extern bool g_unloaded;
@@ -313,6 +315,8 @@ struct MenuState {
     bool busy = false;
     bool appearanceTools = false;
     int luciaLook = 0;
+    bool usingController = false;
+    f8Pad::Controls controller;
     Option repairPending = Option::None;
     std::string status;
     ULONGLONG statusUntil = 0;
@@ -419,9 +423,9 @@ void back() {
     } else menu.open = false;
 }
 
-void changePage() {
+void changePage(int step = 1) {
     menu.subpage = nullptr;
-    menu.page = (menu.page + 1) % pageCount;
+    menu.page = (menu.page + step + pageCount) % pageCount;
     menu.pageChangedAt = GetTickCount64();
     menu.selected = 0;
     menu.profileLoaded = false;
@@ -459,8 +463,11 @@ void browseArmory(DWORD key) {
     }
 }
 
-void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
-    if (repeated || released) return;
+bool canFavorite(Option option) {
+    return option == Option::SpawnSport || option == Option::SpawnBoat || option == Option::SpawnFavorite;
+}
+
+void handleMenuKey(DWORD key) {
     if (key == kMenuKey) {
         menu.open = !menu.open;
         if (menu.open) menu.openedAt = menu.pageChangedAt = GetTickCount64();
@@ -531,8 +538,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
         }
         break;
     case 'F':
-        if (!menu.supported || menu.busy || menu.pending != Option::None ||
-            (option != Option::SpawnSport && option != Option::SpawnBoat && option != Option::SpawnFavorite)) break;
+        if (!menu.supported || menu.busy || menu.pending != Option::None || !canFavorite(option)) break;
         if (const int index = selectedGarageVehicle(option); index >= 0) {
             menu.pending = Option::ToggleFavorite;
             menu.pendingValue = index;
@@ -564,6 +570,68 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
         break;
     }
     }
+}
+
+void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
+    if (repeated || released) return;
+    switch (key) {
+    case kMenuKey: case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT:
+    case VK_TAB: case VK_ESCAPE: case VK_BACK: case VK_RETURN: case VK_PRIOR: case VK_NEXT:
+    case 'L': case 'F':
+        menu.usingController = false;
+        menu.controller.cancelNavigation();
+        handleMenuKey(key);
+        break;
+    }
+}
+
+bool readController(VhPad& pad) {
+    using ReadPad = BOOL (*)(VhPad*);
+    static const auto read = reinterpret_cast<ReadPad>(
+        GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "getPadState"));
+    if (read) return read(&pad) != FALSE;
+    // Older ViceHook builds can still read Xbox-compatible controllers through Windows.
+    for (DWORD slot = 0; slot < XUSER_MAX_COUNT; ++slot) {
+        XINPUT_STATE state{};
+        if (XInputGetState(slot, &state) != ERROR_SUCCESS) continue;
+        const auto& g = state.Gamepad;
+        pad = {g.wButtons, g.bLeftTrigger, g.bRightTrigger, g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY};
+        return true;
+    }
+    return false;
+}
+
+bool pollController(WORD openButton) {
+    DWORD foregroundPid = 0;
+    if (const HWND foreground = GetForegroundWindow()) GetWindowThreadProcessId(foreground, &foregroundPid);
+    VhPad pad{};
+    const bool available = foregroundPid == GetCurrentProcessId() && readController(pad);
+    const bool favoriteRow = menu.open && menu.page != armoryPage &&
+        canFavorite(visiblePage().rows[menu.selected].id);
+    const auto action = menu.controller.update(GetTickCount64(), pad.buttons,
+        pad.leftTrigger > 48 || pad.rightTrigger > 48, available, menu.open, openButton, favoriteRow);
+    using Action = f8Pad::Action;
+    static bool closingButtonHeld = false;
+    if (!available || !(pad.buttons & f8Pad::close)) closingButtonHeld = false;
+    if (action == Action::None) return closingButtonHeld;
+    menu.usingController = true;
+    switch (action) {
+    case Action::Open: handleMenuKey(kMenuKey); break;
+    case Action::Close:
+        handleMenuKey(kMenuKey);
+        closingButtonHeld = true;
+        break;
+    case Action::Up: handleMenuKey(VK_UP); break;
+    case Action::Down: handleMenuKey(VK_DOWN); break;
+    case Action::Left: handleMenuKey(VK_LEFT); break;
+    case Action::Right: handleMenuKey(VK_RIGHT); break;
+    case Action::Previous: if (menu.subpage) back(); else changePage(-1); break;
+    case Action::Next: changePage(); break;
+    case Action::Confirm: handleMenuKey(VK_RETURN); break;
+    case Action::Favorite: handleMenuKey('F'); break;
+    case Action::None: break;
+    }
+    return closingButtonHeld;
 }
 
 bool canPlay(const Ped& ped) {
@@ -1859,6 +1927,12 @@ void drawMenu(float scale) {
                 detail = "Press F on a sport build or boat to save it";
             else if (row.id == Option::SpawnLastGarageVehicle && menu.lastGarageVehicle < 0)
                 detail = "Spawn a sport build or boat to use this";
+            if (menu.usingController && canFavorite(row.id)) {
+                if (row.id == Option::SpawnBoat) detail = u8"Open water · hold A / × to favorite";
+                else if (row.id != Option::SpawnFavorite) detail = u8"Hold A / × to favorite";
+                else if (!menu.favoriteVehicles.empty()) detail = u8"Hold A / × to remove";
+                else detail = u8"Hold A / × on a sport build or boat";
+            }
             auto& value = values[i];
             value = rowValue(row.id);
             const bool adjustable = row.id == Option::WantedLock ||
@@ -1879,7 +1953,8 @@ void drawMenu(float scale) {
         tabs.data(), tabs.size(), rows.data(), static_cast<size_t>(page.count), isArmory ? &armory : nullptr,
         menu.subpage ? page.label : nullptr, status, static_cast<size_t>(menu.page),
         static_cast<size_t>(menu.selected), scale, progress(menu.openedAt, 150), progress(menu.pageChangedAt, 170),
-        headerArt(menu.page), static_cast<uint8_t>(menu.persian), static_cast<uint8_t>(menu.supported)
+        headerArt(menu.page), static_cast<uint8_t>(menu.persian), static_cast<uint8_t>(menu.supported),
+        static_cast<uint8_t>(menu.usingController)
     };
     vice_f8_draw(&frame, &host);
 }
@@ -1898,16 +1973,28 @@ void interfaceScript() {
     util::Ini prefs;
     prefs.load(util::dataDir() + L"language.ini");
     menu.persian = prefs.geti("persian", 0) != 0;
+    util::Ini controllerPrefs;
+    controllerPrefs.load(util::dataDir() + L"trainer_controller.ini");
+    const auto openGesture = util::lower(util::trim(controllerPrefs.get("open_button", "r3")));
+    const WORD openButton = openGesture == "off" ? 0 : openGesture == "l3"
+        ? XINPUT_GAMEPAD_LEFT_THUMB : XINPUT_GAMEPAD_RIGHT_THUMB;
     loadFavorites();
     BOOL animationsEnabled = TRUE;
     if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animationsEnabled, 0)) {
         menu.animate = animationsEnabled != FALSE;
     }
     models::load();
-    util::log("Vodka Trainer 0.10.25: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.25: F8");
+    util::log("Vodka Trainer 0.10.26: started. Press F8. Game build stamp: %u", getGameVersion());
+    const auto welcome = openButton
+        ? util::fmt(tr("Vice City Trainer 0.10.26 · F8 / Hold %s"),
+            openButton == XINPUT_GAMEPAD_LEFT_THUMB ? "L3" : "R3")
+        : std::string("Vice City Trainer 0.10.26 · F8");
+    showNotification(welcome.c_str());
     for (;;) {
         updateReadiness(nextCheck);
+        const bool keepCloseFromGame = pollController(openButton);
+        if (menu.open) blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
+        else if (keepCloseFromGame) blockGameInput(VH_BLOCK_PAD_NAV);
         if (menu.supported) {
             vtrackers::tick(util::now());
             relation::tick(util::now());
@@ -1956,7 +2043,6 @@ void interfaceScript() {
             }
         }
         if (menu.open) {
-            blockGameInput(VH_BLOCK_KEYBOARD);
             const auto time = GetTickCount64();
             if (menu.page == armoryPage && menu.supported && !menu.catalog && time >= nextArmoryCheck) {
                 nextArmoryCheck = time + 500;

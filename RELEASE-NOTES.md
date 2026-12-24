@@ -1,3 +1,15 @@
+## 0.10.26
+
+- Hold R3 by itself for about one second to open the trainer. B or Circle closes the menu from any page.
+- Navigate with the D-pad and A or Cross. Hold D-pad left or right to switch tabs, hold left in a submenu to go back, and hold A or Cross on a garage favorite to toggle it.
+- The menu shows controller hints after a controller input. The opening button can be changed to L3 or disabled in `trainer_controller.ini`.
+
+## ۰٫۱۰٫۲۶
+
+- برای باز کردن ترینر، R3 را حدود یک ثانیه به‌تنهایی نگه دارید. دایره یا B از هر صفحه‌ای منو را می‌بندد.
+- با جهت‌های دسته و A یا ضربدر منو را کنترل کنید. با نگه داشتن چپ یا راست تب عوض می‌شود و نگه داشتن چپ در زیرمنو به صفحهٔ قبلی برمی‌گردد. A یا ضربدر را روی ردیف وسیلهٔ گاراژ نگه دارید تا وضعیت علاقه‌مندی عوض شود.
+- بعد از استفاده از دسته، راهنمای دکمه‌های دسته نمایش داده می‌شود. دکمهٔ باز کردن را می‌توانید از فایل `trainer_controller.ini` به L3 تغییر دهید یا غیرفعال کنید.
+
 ## 0.10.25
 
 - Club Dancer · Swimsuit equips the black one-piece swimsuit and removes underwear, other clothing, and accessories after confirming the swimsuit is present.

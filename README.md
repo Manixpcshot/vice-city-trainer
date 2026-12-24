@@ -11,6 +11,10 @@ A Windows x64 trainer for GTA VI offline Story Mode through the VODKA compatibil
 3. Choose **Install mod**. **Offline** uses the trainer version embedded in the EXE. **Online** downloads the latest published payload from this repository and verifies its SHA-256 checksum.
 4. Start the game and press **F8**. Press **L** while the menu is open to switch between English and Persian.
 
+Hold **R3** (click the right stick) by itself for about a second to open the trainer with a controller. Use the D-pad and **A / Cross** to navigate and confirm. Hold D-pad left or right to change tabs. In a submenu, holding left goes back. **B / Circle** closes the panel from any page. In the garage, hold **A / Cross** on a sport build, boat, or favorite to toggle it.
+
+If your VODKA bindings use R3, set `open_button=l3` in `mods/ViceCityTrainerData/trainer_controller.ini` and restart the game. Set `open_button=off` to open only with the keyboard. PlayStation controllers work when the layer exposes them through ViceHook or a remapper presents them as an Xbox controller.
+
 Choose **Uninstall mod**, select the VODKA folder and confirm to remove the trainer. The setup preserves saves, trainer settings, ViceHook and the XInput loader. It installs bundled copies of missing loader dependencies during installation.
 
 The standard bilingual setup includes the small Microsoft WebView2 bootstrapper. It needs internet for WebView2 only when that runtime is missing. **Setup-Offline** includes Microsoft's full x64 WebView2 runtime for a completely offline first launch. Both EXEs include the trainer for offline installation and removal.

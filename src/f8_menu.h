@@ -37,6 +37,7 @@ struct F8MenuFrame {
     int32_t headerArt; // -1 when the texture is unavailable
     uint8_t rightToLeft;
     uint8_t supported;
+    uint8_t usingController;
 };
 
 extern "C" {
