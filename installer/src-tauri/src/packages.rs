@@ -508,3 +508,16 @@ pub fn uninstall(path: &Path) -> Result<bool> {
     let _ = fs::remove_file(version);
     Ok(true)
 }
+
+pub fn launch(path: &Path) -> Result<()> {
+    #[cfg(windows)]
+    let _operation = OperationLock::acquire()?;
+    let root = ready_for_change(path)?;
+    let exe = root.join("vodka.exe");
+    validate_path(&exe, false)?;
+    std::process::Command::new(exe)
+        .current_dir(root)
+        .spawn()
+        .map_err(|error| SetupError::detail("launch", error))?;
+    Ok(())
+}

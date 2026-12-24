@@ -66,6 +66,13 @@ async fn remove_mod(path: String) -> Result<bool, SetupError> {
         .map_err(task_error)?
 }
 
+#[tauri::command]
+async fn launch_game(path: String) -> Result<(), SetupError> {
+    tauri::async_runtime::spawn_blocking(move || packages::launch(Path::new(&path)))
+        .await
+        .map_err(task_error)?
+}
+
 fn task_error(error: impl std::fmt::Display) -> SetupError {
     SetupError::detail("io", error)
 }
@@ -126,7 +133,8 @@ fn main() -> ExitCode {
             browse_folder,
             inspect,
             install_mod,
-            remove_mod
+            remove_mod,
+            launch_game
         ])
         .run(tauri::generate_context!())
     {

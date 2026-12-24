@@ -2,7 +2,7 @@
 
 const translations = {
   en: {
-    heading: "Vice City Trainer", language: "Language", actions: "Mod actions",
+    heading: "Vice City Trainer", language: "Language", actions: "Mod actions", play: "Launch VODKA",
     installTab: "Install or update", install: "Install trainer", remove: "Uninstall",
     reinstall: "Reinstall trainer", installLatest: "Install latest release", installBundled: "Install bundled version",
     folder: "VODKA folder", browse: "Browse…", method: "Installation method",
@@ -14,11 +14,14 @@ const translations = {
     workingOffline: "Installing the bundled version…",
     workingOnline: "Downloading and verifying the latest release…",
     workingRemove: "Uninstalling Vice City Trainer…",
-    done: "Installed", launch: "Start VODKA and press F8 in the game.", removed: "Vice City Trainer was uninstalled.",
+    done: "Installed", openMenu: "Use Launch VODKA, then press F8 in the game.", removed: "Vice City Trainer was uninstalled.",
+    launching: "Starting VODKA…", launched: "VODKA started.", launchedWithTrainer: "VODKA started. Press F8 in the game.",
     legacy: "Installed · version unknown",
     errors: {
       folder: "Choose the folder containing vodka.exe.",
       running: "Close VODKA before installing or uninstalling.",
+      launchRunning: "VODKA is already running.",
+      launch: "VODKA could not start from this folder.",
       busy: "Another setup operation is in progress. Try again when it finishes.",
       path: "Setup cannot use a linked or incompatible file or folder.",
       network: "Could not reach GitHub. Try again or use Offline.",
@@ -30,7 +33,7 @@ const translations = {
     },
   },
   fa: {
-    heading: "ترینر وایس‌سیتی", language: "زبان", actions: "عملیات ترینر",
+    heading: "ترینر وایس‌سیتی", language: "زبان", actions: "عملیات ترینر", play: "اجرای ودکا",
     installTab: "نصب یا به‌روزرسانی", install: "نصب ترینر", remove: "حذف ترینر",
     reinstall: "نصب دوبارهٔ ترینر", installLatest: "نصب آخرین نسخه", installBundled: "نصب نسخهٔ همراه",
     folder: "پوشهٔ ودکا", browse: "انتخاب پوشه…", method: "روش نصب",
@@ -42,11 +45,14 @@ const translations = {
     workingOffline: "در حال نصب نسخهٔ همراه اینستالر…",
     workingOnline: "در حال دانلود و بررسی آخرین نسخه…",
     workingRemove: "در حال حذف ترینر وایس سیتی…",
-    done: "نصب شد، نسخهٔ", launch: "ودکا را اجرا کنید و داخل بازی F8 را بزنید.", removed: "ترینر وایس‌سیتی حذف شد.",
+    done: "نصب شد، نسخهٔ", openMenu: "اجرای ودکا را بزنید و داخل بازی F8 را فشار دهید.", removed: "ترینر وایس‌سیتی حذف شد.",
+    launching: "در حال اجرای ودکا…", launched: "ودکا اجرا شد.", launchedWithTrainer: "ودکا اجرا شد. داخل بازی F8 را بزنید.",
     legacy: "مود نصب است، نسخه مشخص نیست.",
     errors: {
       folder: "پوشهٔ حاوی vodka.exe را انتخاب کنید.",
       running: "پیش از نصب یا حذف، بازی ودکا را ببندید.",
+      launchRunning: "ودکا در حال اجراست.",
+      launch: "ودکا از این پوشه اجرا نشد.",
       busy: "نصب یا حذف دیگری در حال اجراست. پس از پایان آن دوباره تلاش کنید.",
       path: "اینستالر نمی‌تواند از فایل یا پوشهٔ پیوندی یا ناسازگار استفاده کند.",
       network: "اتصال به گیت‌هاب برقرار نشد. دوباره تلاش کنید یا آفلاین نصب کنید.",
@@ -63,6 +69,7 @@ const invoke = window.__TAURI__?.core.invoke;
 const pathField = document.querySelector("#path");
 const browse = document.querySelector("#browse");
 const submit = document.querySelector("#submit");
+const play = document.querySelector("#play");
 const state = document.querySelector("#state");
 const result = document.querySelector("#result");
 const confirmRemoval = document.querySelector("#confirm");
@@ -141,6 +148,8 @@ function render() {
   removeInfo.hidden = !removing;
   confirmRemoval.disabled = busy;
   submit.disabled = busy || !folder || (removing && (!folder.installed || !confirmRemoval.checked));
+  play.disabled = busy || !folder;
+  play.hidden = removing;
   submit.dataset.action = action;
   const bundledVersion = folder?.bundledVersion ?? setupVersion;
   submit.textContent = copy[primaryAction(bundledVersion)];
@@ -230,6 +239,25 @@ browse.addEventListener("click", async () => {
   }
 });
 
+play.addEventListener("click", async () => {
+  if (play.disabled || play.hidden) return;
+  const path = selectedPath();
+  const installed = folder.installed;
+  busy = true;
+  resultMessage = { key: "launching", tone: "working" };
+  render();
+  try {
+    await invoke("launch_game", { path });
+    resultMessage = { key: installed ? "launchedWithTrainer" : "launched", tone: "success" };
+  } catch (error) {
+    resultMessage = error?.code === "running" ? { key: "launchRunning", error: true } : errorMessage(error);
+    if (error?.code === "folder" || error?.code === "path") await inspect(path, ++sequence);
+  } finally {
+    busy = false;
+    render();
+  }
+});
+
 document.querySelector("#setup").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (submit.disabled) return;
@@ -246,11 +274,12 @@ document.querySelector("#setup").addEventListener("submit", async (event) => {
       confirmRemoval.checked = false;
     } else {
       const version = await invoke("install_mod", { path, online });
-      resultMessage = { key: "done", version, next: "launch", tone: "success" };
+      resultMessage = { key: "done", version, next: "openMenu", tone: "success" };
     }
     await inspect(path, ++sequence);
   } catch (error) {
     resultMessage = errorMessage(error);
+    await inspect(path, ++sequence);
   } finally {
     busy = false;
     render();

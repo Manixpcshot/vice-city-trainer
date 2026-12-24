@@ -1,3 +1,15 @@
+## 0.10.23
+
+- Registered boats spawn on open water. The garage explains how to fill an empty favorites list and when Spawn Again becomes available.
+- F8 gives model names more room and shows arrows on the selected row when its value can change.
+- Setup can launch VODKA from the selected folder. The redesigned action switch and installation controls work in both languages.
+
+## ۰٫۱۰٫۲۳
+
+- قایق ثبت‌شده در آب باز ساخته می‌شود. گاراژ نحوهٔ افزودن علاقه‌مندی و زمان فعال شدن اسپاون دوباره را نشان می‌دهد.
+- نام مدل‌ها در F8 فضای بیشتری دارند و ردیف انتخاب‌شده در صورت امکان تغییر، فلش دارد.
+- اینستالر ودکا را از پوشهٔ انتخاب‌شده اجرا می‌کند. دکمه‌های نصب، حذف و اجرا در هر دو زبان در دسترس‌اند.
+
 ## 0.10.22
 
 - Open Cars → Trainer Garage in F8 to spawn ready-made sport builds and boats or jet skis. Use the arrow keys to pick a model and Enter to spawn it.

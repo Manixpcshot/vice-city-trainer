@@ -352,6 +352,7 @@ void loadFavorites() {
     util::Ini ini;
     ini.load(favoritesPath());
     menu.favoriteVehicles.clear();
+    menu.selectedFavorite = 0;
     for (int i = 0; i < garageCatalogSize; ++i)
         if (ini.get(favoriteKey(i)) == "1") menu.favoriteVehicles.push_back(i);
 }
@@ -491,7 +492,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL repeated, BOOL released) {
         if (vehicle >= 0) {
             const int count = vehicleGroups[vehicle].count;
             menu.selectedVehicles[vehicle] = (menu.selectedVehicles[vehicle] + step + count) % count;
-        } else if (option == Option::SpawnFavorite && !menu.favoriteVehicles.empty()) {
+        } else if (option == Option::SpawnFavorite && menu.favoriteVehicles.size() > 1) {
             const int count = static_cast<int>(menu.favoriteVehicles.size());
             menu.selectedFavorite = (menu.selectedFavorite + step + count) % count;
         } else if (option == Option::AddCash) {
@@ -862,22 +863,21 @@ bool boatSpawnPoint(const Ped& ped, Vector3& position, float& heading) {
     return false;
 }
 
-bool summonBoat(const Ped& ped, const CarChoice& choice) {
-    const auto model = util::modelKey(choice.model);
+Vehicle summonWatercraft(const Ped& ped, uint64_t model) {
     if (!nativeExists(0xA48BC4EA86630383ull) || !game::modelIsBoat(model)) {
         report("Boat model unavailable in this build");
-        return false;
+        return {};
     }
     Vector3 position{};
     float heading = 0.f;
     if (!boatSpawnPoint(ped, position, heading)) {
         report("Face open water near the shore to spawn a boat");
-        return false;
+        return {};
     }
     if (!game::loadModel(model, 5000)) {
         game::releaseModel(model);
         report("Boat model could not be loaded");
-        return false;
+        return {};
     }
     Vehicle result{};
     const bool spawned = game::me() == ped && canPlay(ped) &&
@@ -885,10 +885,15 @@ bool summonBoat(const Ped& ped, const CarChoice& choice) {
     game::releaseModel(model);
     if (!spawned || !game::exists(result)) {
         report("Boat spawn could not be completed");
-        return false;
+        return {};
     }
     lastSpawned = result;
     lastSpawnedPreset = 0;
+    return result;
+}
+
+bool summonBoat(const Ped& ped, const CarChoice& choice) {
+    if (!summonWatercraft(ped, util::modelKey(choice.model)).valid()) return false;
     report(util::fmt(tr("%s spawned"), choice.label));
     return true;
 }
@@ -997,7 +1002,9 @@ void garageAction(Option option, int choice, const Ped& ped) {
         else report("Could not write trainer garage data");
         return;
     }
-    const Vehicle v = summonModel(ped, saved.model, saved.setup.name.c_str());
+    const bool boat = nativeExists(0xA48BC4EA86630383ull) && game::modelIsBoat(saved.model);
+    const Vehicle v = boat ? summonWatercraft(ped, saved.model) :
+        summonModel(ped, saved.model, saved.setup.name.c_str());
     if (!v.valid()) return;
     bool presetOk = true;
     if (saved.setup.preset) {
@@ -1810,13 +1817,19 @@ void drawMenu(float scale) {
         const auto& saves = storySaves::entries();
         for (int i = 0; i < page.count; ++i) {
             const Row& row = page.rows[i];
-            const auto* detail = row.id == Option::StoryQueue && !saves.empty() && !saves[menu.storySave].title.empty()
-                ? saves[menu.storySave].title.c_str() : row.detail;
+            const char* detail = row.detail;
+            if (row.id == Option::StoryQueue && !saves.empty() && !saves[menu.storySave].title.empty())
+                detail = saves[menu.storySave].title.c_str();
+            else if (row.id == Option::SpawnFavorite && menu.favoriteVehicles.empty())
+                detail = "Press F on a sport build or boat to save it";
+            else if (row.id == Option::SpawnLastGarageVehicle && menu.lastGarageVehicle < 0)
+                detail = "Spawn a sport build or boat to use this";
             auto& value = values[i];
             value = rowValue(row.id);
             const bool adjustable = row.id == Option::WantedLock ||
                 (value != "ON" && value != "OFF" && value != "LOCKED" && value != "ENTER" &&
-                 value != "--" && row.id != Option::RegisterCar && row.id != Option::SpawnLastGarageVehicle);
+                 value != "--" && row.id != Option::RegisterCar && row.id != Option::SpawnLastGarageVehicle &&
+                 (row.id != Option::SpawnFavorite || menu.favoriteVehicles.size() > 1));
             rows[i] = {row.title, detail, value.c_str(), static_cast<uint8_t>(adjustable)};
         }
     }
@@ -1856,8 +1869,8 @@ void interfaceScript() {
         menu.animate = animationsEnabled != FALSE;
     }
     models::load();
-    util::log("Vodka Trainer 0.10.22: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.22: F8");
+    util::log("Vodka Trainer 0.10.23: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.23: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {

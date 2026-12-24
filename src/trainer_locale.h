@@ -167,6 +167,8 @@ inline const char* translated(const char* text, bool persian) {
         {"Spawn Again", u8"اسپاون دوباره"},
         {"Repeat the last sport build or boat this session", u8"ساخت دوبارهٔ آخرین اسپرت یا قایق این نشست"},
         {"No favorite vehicles yet", u8"هنوز وسیله‌ای به علاقه‌مندی‌ها اضافه نشده"},
+        {"Press F on a sport build or boat to save it", u8"روی اسپرت یا قایق F را بزنید تا ذخیره شود"},
+        {"Spawn a sport build or boat to use this", u8"اول یک اسپرت یا قایق بسازید"},
         {"No sport build or boat spawned yet", u8"هنوز خودروی اسپرت یا قایقی ساخته نشده"},
         {"Added to favorites", u8"به علاقه‌مندی‌ها اضافه شد"},
         {"Removed from favorites", u8"از علاقه‌مندی‌ها حذف شد"},

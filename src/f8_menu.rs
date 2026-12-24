@@ -51,7 +51,7 @@ const PANEL: u32 = 0x101622FA;
 const BORDER: u32 = 0x394659FF;
 const RAIL: u32 = 0x151E2CFF;
 const TILE: u32 = 0x1B2636FF;
-const SELECTED: u32 = 0x254557FF;
+const SELECTED: u32 = 0x27495AFF;
 const ACCENT: u32 = 0x75E3D0FF;
 const WHITE: u32 = 0xF5F8FCFF;
 const MUTED: u32 = 0xB9C9D8FF;
@@ -190,7 +190,7 @@ impl Canvas<'_> {
     }
 
     fn row(&self, row: &MenuRow, y: f32, active: bool, value: &CStr) {
-        const BADGE_WIDTH: f32 = 0.138;
+        const BADGE_WIDTH: f32 = 0.164;
         const PADDING: f32 = 0.014;
         self.rect(CONTENT_X, y, CONTENT_WIDTH, ROW_HEIGHT, if active { SELECTED } else { TILE });
         if active {
@@ -198,22 +198,31 @@ impl Canvas<'_> {
         }
         let toggle = matches!(value.to_bytes(), b"ON" | b"OFF" | b"LOCKED");
         let enabled = matches!(value.to_bytes(), b"ON" | b"LOCKED");
+        let favorite = value.to_bytes().starts_with(b"* ");
         let show_value = value != c"ENTER" || active;
         let badge_space = if show_value { BADGE_WIDTH + GAP } else { 0.0 };
         let text_width = CONTENT_WIDTH - 2.0 * PADDING - badge_space;
-        self.label(row.title, CONTENT_X + PADDING, y + 0.004, text_width, 0.019, WHITE, Start);
+        self.label(row.title, CONTENT_X + PADDING, y + 0.004, text_width, 0.019,
+                   if active { WHITE } else { MUTED }, Start);
         self.label(row.detail, CONTENT_X + PADDING, y + 0.027, text_width, 0.014, MUTED, Start);
         if show_value {
             let badge_x = CONTENT_X + CONTENT_WIDTH - PADDING - BADGE_WIDTH;
-            self.rect(badge_x, y + 0.010, BADGE_WIDTH, 0.030, if enabled { 0x153F40FF } else { PANEL });
+            self.rect(badge_x, y + 0.010, BADGE_WIDTH, 0.030,
+                      if enabled || favorite { 0x153F40FF } else { PANEL });
             if toggle {
                 self.rect(badge_x + 0.009, y + 0.012, 0.033, 0.026, if enabled { 0x34716AFF } else { BORDER });
                 let thumb_x = if enabled { 0.027 } else { 0.013 };
                 self.rect(badge_x + thumb_x, y + 0.017, 0.011, 0.016, if enabled { ACCENT } else { MUTED });
             }
-            let left = if toggle { 0.048 } else { 0.006 };
-            self.label(row.value, badge_x + (left + BADGE_WIDTH - 0.006) / 2.0,
-                       y + 0.017, BADGE_WIDTH - left - 0.006, 0.014, if enabled { ACCENT } else { WHITE }, Center);
+            let arrows = active && !toggle && row.adjustable != 0;
+            let (left, right) = if toggle { (0.048, 0.006) } else if arrows { (0.016, 0.016) } else { (0.006, 0.006) };
+            if arrows {
+                let (first, last) = if self.rtl { (c">", c"<") } else { (c"<", c">") };
+                self.label(first.as_ptr(), badge_x + 0.008, y + 0.017, 0.016, 0.014, ACCENT, Center);
+                self.label(last.as_ptr(), badge_x + BADGE_WIDTH - 0.008, y + 0.017, 0.016, 0.014, ACCENT, Center);
+            }
+            self.label(row.value, badge_x + (left + BADGE_WIDTH - right) / 2.0, y + 0.017,
+                       BADGE_WIDTH - left - right, 0.014, if enabled || favorite { ACCENT } else { WHITE }, Center);
         }
     }
 

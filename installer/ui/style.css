@@ -23,10 +23,10 @@
   font: 14px Inter, "Segoe UI", sans-serif;
   color: #f3f6fa;
   background: #101622;
-  --surface: #172131;
+  --surface: #182336;
   --surface-raised: #1d2a3c;
   --muted: #b7c5d6;
-  --line: #405068;
+  --line: #364760;
   --accent: #82e8d5;
   --warning: #ffb1b9;
 }
@@ -41,7 +41,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 
 .window { display: grid; grid-template-columns: minmax(0, 34%) minmax(0, 1fr); min-height: 100vh; }
 .artwork {
-  border-inline-end: 1px solid #554366;
+  border-inline-end: 1px solid #735479;
   background:
     linear-gradient(180deg, #12162036, transparent 40%, #1216207a),
     url("assets/vice-city-night.png") 69% center / cover no-repeat, #34233c;
@@ -52,9 +52,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   justify-content: center;
   min-width: 0;
   padding: clamp(24px, 4vw, 46px);
-  background: radial-gradient(ellipse at 82% 0, #263752 0, transparent 61%), #101622;
+  background: radial-gradient(ellipse at 80% 0, #30283f 0, transparent 62%), #101622;
 }
-.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 24px; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 22px; }
 h1 { margin: 0; font-size: clamp(29px, 3.8vw, 45px); font-weight: 780; line-height: 1.12; letter-spacing: -.055em; }
 :root[lang="fa"] h1 { letter-spacing: 0; }
 .languages { display: flex; flex: none; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: #131d2b; }
@@ -63,17 +63,18 @@ h1 { margin: 0; font-size: clamp(29px, 3.8vw, 45px); font-weight: 780; line-heig
 .language[aria-pressed="true"] { color: #f3f6fa; background: #32465c; }
 .language:hover { color: #fff; }
 
-.switch { display: flex; gap: 24px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+.switch { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); margin-bottom: 18px; border-radius: 12px; background: #101927; }
 .switch button {
-  margin-bottom: -1px;
-  padding: 0 2px 11px;
-  border: 0;
-  border-bottom: 2px solid transparent;
+  flex: 1;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted);
   font-weight: 670;
 }
-.switch button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.switch button[aria-pressed="true"] { border-color: #416d76; color: var(--accent); background: #21373f; }
 .switch button:hover:enabled { color: #fff; }
 .switch button:disabled { opacity: .63; }
 
@@ -133,7 +134,11 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); width
 .primary[data-action="remove"] { background: var(--warning); }
 .primary:disabled { background: var(--surface-raised); color: #acbbcf; }
 .primary:hover:enabled { filter: brightness(1.09); }
-.result { min-height: 24px; padding-top: 10px; }
+.controls { display: flex; gap: 10px; }
+.controls .primary { flex: 1; width: auto; }
+.play { color: var(--accent); border-color: #486c78; background: #1b303d; }
+.play:disabled { opacity: .65; }
+.result { min-height: 34px; padding-top: 10px; }
 .result[data-tone="working"]::before {
   content: "";
   display: inline-block;
@@ -156,4 +161,5 @@ input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); width
   .top { gap: 8px; }
   .options { grid-template-columns: 1fr; }
   .choice { min-height: auto; }
+  .controls { flex-direction: column; }
 }
