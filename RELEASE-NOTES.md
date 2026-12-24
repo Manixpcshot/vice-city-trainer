@@ -1,3 +1,11 @@
+## 0.10.25
+
+- Club Dancer · Swimsuit equips the black one-piece swimsuit and removes underwear, other clothing, and accessories after confirming the swimsuit is present.
+
+## ۰٫۱۰٫۲۵
+
+- گزینهٔ «رقصندهٔ کلاب، مایو» مایوی یک‌تکهٔ مشکی را می‌پوشاند. بعد از تأیید مایو، لباس زیر، دیگر لباس‌ها و اکسسوری‌ها برداشته می‌شوند.
+
 ## 0.10.24
 
 - Find three new club looks under F8 → Outfit → Character Appearance Tools while playing as Lucia.

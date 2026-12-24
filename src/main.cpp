@@ -30,7 +30,7 @@ enum class Option {
     None, Health, Ammo, Focus, Stamina, Jason, Lucia, VehicleGod,
     SpawnCar, SpawnSport, SpawnService, SpawnBoat, Garage, SpawnFavorite, SpawnLastGarageVehicle, ToggleFavorite,
     Repair, Fuel, RemoveTracker, RegisterCar, SpawnSavedCar, RemoveSavedCar, Cash, Bag, BuckMe,
-    AppearanceTools, WearMandy, NakedMandy, WearLuciaLook, MinimalDancer, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves, StoryBrowse, StoryQueue, StorySources, StoryResult, NakedLucia, Aircraft, SpawnHelicopter, SpawnPlane, SpawnMilitaryAircraft, SpawnMotorcycle, AddCash
+    AppearanceTools, WearMandy, NakedMandy, WearLuciaLook, SwimsuitDancer, RepairJason, Relationship, Weight, Muscle, Strength, Cardio, FocusLevel, WantedLevel, WantedLock, FixGame, AddWeapon, StorySaves, StoryBrowse, StoryQueue, StorySources, StoryResult, NakedLucia, Aircraft, SpawnHelicopter, SpawnPlane, SpawnMilitaryAircraft, SpawnMotorcycle, AddCash
 };
 
 struct Row { Option id; const char* title; const char* detail; };
@@ -83,7 +83,7 @@ constexpr Row outfitRows[] = {
     appearanceToggle,
     {Option::WearMandy, "Mandy", "Keep Lucia as the story character"},
     {Option::WearLuciaLook, "Lucia's Looks", "Pick a club look with left / right"},
-    {Option::MinimalDancer, "Club Dancer · Minimal", "Keep underwear or swimwear"},
+    {Option::SwimsuitDancer, "Club Dancer · Swimsuit", "Wear only the black swimsuit"},
     {Option::NakedMandy, "Naked Mandy", "Remove clothing and keep Mandy's look"},
     {Option::NakedLucia, "Naked Lucia", "Remove clothing from the original Lucia"},
     {Option::FixGame, "Restore Game", "Restore Jason and Lucia, keep money"}
@@ -1222,20 +1222,21 @@ void applyLuciaLook(const Ped& ped, const luciaLooks::Choice& choice, Option mod
         std::string status;
         wearlook::undress(donor, &status);
         report(status);
-    } else if (mode == Option::MinimalDancer) {
+    } else if (mode == Option::SwimsuitDancer) {
+        constexpr uint32_t blackSwimsuit = 0x3EF32E7Du; // Basic Swimsuit, Black
         const auto required = metaped::appearanceMask(ped);
-        const auto result = metaped::strip(ped, false, metaped::StripMode::KeepUnderlayers);
+        const bool equipped = wardrobe::applyShopOutfit(ped, {blackSwimsuit}) == 1 &&
+            metaped::stableAppearance(ped, required);
+        const auto result = equipped && game::me() == ped
+            ? metaped::strip(ped, false, metaped::StripMode::SwimsuitOnly) : metaped::StripResult{};
         if (game::me() != ped) {
             report("Clothing change interrupted");
-        } else if (!result.requested.empty() && (!result.ok || !result.baseKept ||
-                   !metaped::stableAppearance(ped, required))) {
+        } else if (!result.ok || !result.baseKept || !metaped::stableAppearance(ped, required)) {
             std::string reason;
-            if (wearlook::restoreCurrentLook(&reason, true)) report("Restored Lucia's look");
+            if (wearlook::restoreCurrentLook(&reason, true)) report("Swimsuit could not be confirmed. Lucia's look restored");
             else report("Use Fix Game to restore Lucia's look");
-        } else if (!result.ok) {
-            report(result.why);
         } else {
-            report(result.returned.empty() ? "Minimal club outfit applied" : "Some clothing stayed on");
+            report("Swimsuit-only look applied");
         }
     } else {
         report(util::fmt(tr("%s's look applied to %s"), tr(choice.label), tr("Lucia")));
@@ -1536,7 +1537,7 @@ void perform(Option option, int choice, const Ped& ped) {
     default: break;
     }
     if (!menu.appearanceTools && (option == Option::WearMandy || option == Option::NakedMandy ||
-                                  option == Option::WearLuciaLook || option == Option::MinimalDancer ||
+                                  option == Option::WearLuciaLook || option == Option::SwimsuitDancer ||
                                   option == Option::NakedLucia)) return;
     const bool garageSpawn = option == Option::SpawnSport || option == Option::SpawnBoat ||
         option == Option::SpawnFavorite || option == Option::SpawnLastGarageVehicle;
@@ -1593,7 +1594,7 @@ void perform(Option option, int choice, const Ped& ped) {
         if (choice >= 0 && choice < static_cast<int>(std::size(luciaLooks::choices)))
             applyLuciaLook(ped, luciaLooks::choices[choice], option);
         break;
-    case Option::MinimalDancer:
+    case Option::SwimsuitDancer:
         applyLuciaLook(ped, luciaLooks::clubDancer, option);
         break;
     case Option::WantedLevel:
@@ -1903,8 +1904,8 @@ void interfaceScript() {
         menu.animate = animationsEnabled != FALSE;
     }
     models::load();
-    util::log("Vodka Trainer 0.10.24: started. Press F8. Game build stamp: %u", getGameVersion());
-    showNotification("Vice City Trainer 0.10.24: F8");
+    util::log("Vodka Trainer 0.10.25: started. Press F8. Game build stamp: %u", getGameVersion());
+    showNotification("Vice City Trainer 0.10.25: F8");
     for (;;) {
         updateReadiness(nextCheck);
         if (menu.supported) {

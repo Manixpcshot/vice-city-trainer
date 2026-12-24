@@ -876,20 +876,12 @@ StripResult plan(const std::vector<uint32_t>& before, bool bodyKnown) {
     return r;
 }
 
-static unsigned underlayerMask(uint32_t category) {
-    switch (category) {
-    case 0xA997270Cu: case 0x05028601u: case 0xF8B760F6u: return 1; // Bras
-    case 0x768BC00Au: case 0x3E3E663Eu: case 0xC78A7E1Bu: return 2; // Underwear
-    case 0x1FA32872u: case 0x12E116B2u: case 0xDBF778A1u: return 3; // Swimwear
-    case 0xB26E035Du: case 0x156C4292u: case 0x8BE5B104u: return 4; // Lingerie of unknown coverage
-    default: return 0;
-    }
+static bool isSwimsuitCategory(uint32_t category) {
+    return category == 0x1FA32872u || category == 0x12E116B2u || category == 0xDBF778A1u;
 }
 
-static bool hasUnderlayers(const std::vector<uint32_t>& categories) {
-    unsigned mask = 0;
-    for (uint32_t category : categories) mask |= underlayerMask(category);
-    return (mask & 3) == 3;
+static bool hasSwimsuit(const std::vector<uint32_t>& categories) {
+    return std::any_of(categories.begin(), categories.end(), isSwimsuitCategory);
 }
 
 // Worker fiber: remove the chosen clothing categories and check what stayed off.
@@ -902,15 +894,15 @@ StripResult strip(const Ped& p, bool bodyKnown, StripMode mode) {
         return f;
     }
     StripResult r = plan(before, bodyKnown);
-    const bool keepUnderlayers = mode == StripMode::KeepUnderlayers;
-    if (keepUnderlayers) {
-        if (!r.base || !hasUnderlayers(before)) {
+    const bool swimsuitOnly = mode == StripMode::SwimsuitOnly;
+    if (swimsuitOnly) {
+        if (!r.base || !hasSwimsuit(before)) {
             r.requested.clear();
-            r.why = "This look has no verified underwear or swimwear layers";
+            r.why = "Could not verify the swimsuit and body layers";
             return r;
         }
         r.requested.erase(std::remove_if(r.requested.begin(), r.requested.end(),
-            [](uint32_t category) { return underlayerMask(category) != 0; }), r.requested.end());
+            isSwimsuitCategory), r.requested.end());
     }
     if (r.requested.empty()) {
         r.ok = true;
@@ -926,7 +918,7 @@ StripResult strip(const Ped& p, bool bodyKnown, StripMode mode) {
         if (!read(p, &now, &r.why)) return r;
         std::vector<uint32_t> back;
         for (uint32_t c : r.requested) if (has(now, c)) back.push_back(c);
-        if (!back.empty() && !again && sample < 3) {
+        if (!back.empty() && !again && sample < 3 && (!swimsuitOnly || hasSwimsuit(now))) {
             util::log("metaped: %zu categories back after %d samples, removing them again", back.size(), sample + 1);
             remove(p, back, nullptr);
             again = true;
@@ -935,7 +927,7 @@ StripResult strip(const Ped& p, bool bodyKnown, StripMode mode) {
     for (uint32_t c : r.requested) (has(now, c) ? r.returned : r.removed).push_back(c);
     r.baseKept = !r.base || hasBody(now);
     if (r.bodyAssumed) util::log("metaped: stripped without body layers listed; now %zu components: %s", now.size(), list(now).c_str());
-    r.ok = !keepUnderlayers || hasUnderlayers(now);
+    r.ok = !swimsuitOnly || (hasSwimsuit(now) && r.returned.empty());
     if (!r.ok) r.why = "Could not verify the outfit change";
     return r;
 }
